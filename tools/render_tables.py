@@ -348,6 +348,7 @@ OBJECTIVE_EXPERIMENTS = {
     "wmb-mini-lr", "wmb-mini-featdrop", "wmb-mini-textdrop", "wmb-mini-pagef1",
     "wmb-mini-pagef1-b", "wmb-mini-pagef1-c", "wmb-mini-pf-fd", "wmb-mini-pf-fpbox",
     "wmb-mini-pf-confirm", "wmb-mini-posw", "wmb-mini-sched", "wmb-mini-cosine",
+    "wmb-mini-batchorder",
 }
 
 

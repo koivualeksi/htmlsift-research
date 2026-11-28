@@ -27,12 +27,14 @@ DEFAULTS = {
               "fp_weight": 1.0, "fp_box": None, "text_drop": 0.0, "feat_drop": 0.0,
               "focal_gamma": 0, "label_smooth": 0.0, "smooth_weight": 0.0, "box_mass": 0.0,
               "page_f1": 0.0, "ema": 0.0, "ema_warmup": False, "lr_schedule": "const",
+              "batch_order": "len",
               "plain": False, "export_test": True, "keep": True},
 }
 EXTRAS = ("custom",)
 EMBS = ("fp32", "int8")
 LEN_SIDES = ("both", "pos", "neg")
 LR_SCHEDULES = ("const", "cosine")
+BATCH_ORDERS = ("len", "jitter", "random")
 
 
 @dataclass(frozen=True)
@@ -138,6 +140,8 @@ def check(cfg):
             raise ValueError("ema_warmup needs ema > 0")
         if cfg["lr_schedule"] not in LR_SCHEDULES:
             raise ValueError(f"unknown lr_schedule {cfg['lr_schedule']!r}; one of {LR_SCHEDULES}")
+        if cfg["batch_order"] not in BATCH_ORDERS:
+            raise ValueError(f"unknown batch_order {cfg['batch_order']!r}; one of {BATCH_ORDERS}")
         td, fd = cfg["text_drop"], cfg["feat_drop"]
         if not (all(isinstance(v, (int, float)) and v >= 0 for v in (td, fd)) and td + fd <= 1
                 and (td + fd == 0 or cfg["feats"])):

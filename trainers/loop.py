@@ -137,13 +137,15 @@ def _batches(xs, order, batch_size, max_len, max_tokens=1 << 30):
             i += 1
             continue
         idx = [order[i]]                              # always take at least one
+        max_t = len(xs[order[i]])
         i += 1
         while (i < len(order) and len(idx) < batch_size
                and len(xs[order[i]]) <= max_len
-               and (len(idx) + 1) * len(xs[order[i]]) <= max_tokens):
+               and (len(idx) + 1) * max(max_t, len(xs[order[i]])) <= max_tokens):
+            max_t = max(max_t, len(xs[order[i]]))
             idx.append(order[i])
             i += 1
-        T = max(len(xs[k]) for k in idx)
+        T = max_t
         x = np.zeros((len(idx), T, xs[idx[0]].shape[1]), np.float32)
         mask = np.ones((len(idx), T), bool)
         for r, k in enumerate(idx):
@@ -175,7 +177,7 @@ def _ema_warmup_fn(decay):
 def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objective,
                *, epochs=4, head_lr=1e-3, seed=0, batch_size=64,
                max_len=2048, max_tokens=32768, ema=0.0, ema_warmup=False,
-               lr_schedule="const", steps=None):
+               lr_schedule="const", batch_order="len", steps=None):
     """Train a per-block head on FROZEN, pre-pooled inputs, batched over pages
     (length-bucketed, padded, masked; the masked forward is per-block identical to the
     unbatched path). train_x/val_x are lists of [n_blocks, d_in] aligned with train_y /
@@ -220,13 +222,21 @@ def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objecti
     best, best_state, history = {"val": -1.0, "epoch": 0}, None, []
     for epoch in range(1, epochs + 1):
         head.train()
-        batches = list(_batches(objective.augment(train_x), by_len, batch_size, max_len,
-                                max_tokens))
-        rng.shuffle(batches)
+        aug_x = objective.augment(train_x)
+        if batch_order == "len":
+            order = by_len
+        elif batch_order == "jitter":
+            keys = [len(train_x[i]) * float(rng.uniform(0.7, 1.3)) for i in range(len(train_x))]
+            order = sorted(range(len(train_x)), key=keys.__getitem__)
+        else:
+            order = rng.permutation(len(train_x)).tolist()
+        batches = list(_batches(aug_x, order, batch_size, max_len, max_tokens))
+        if batch_order != "random":
+            rng.shuffle(batches)
         total_loss = 0.0
         for idx, packed in batches:
             opt.zero_grad()
-            logits, mt = _forward(head, train_x, idx, packed, dev)
+            logits, mt = _forward(head, aug_x, idx, packed, dev)
             B, T = logits.shape
             y = np.zeros((B, T), np.float32)
             for r, k in enumerate(idx):

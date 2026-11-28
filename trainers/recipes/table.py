@@ -47,6 +47,7 @@ def name(cfg):
             + (f"-ema{cfg['ema']:g}" if cfg.get("ema", 0.0) else "")
             + ("-emaw" if cfg.get("ema_warmup") else "")
             + (f"-{cfg['lr_schedule']}" if cfg.get("lr_schedule", "const") != "const" else "")
+            + (f"-bo{cfg['batch_order']}" if cfg.get("batch_order", "len") != "len" else "")
             + (f"-td{cfg['text_drop']:g}" if cfg.get("text_drop", 0.0) else "")
             + (f"-fd{cfg['feat_drop']:g}" if cfg.get("feat_drop", 0.0) else "")
             + ("-plain" if cfg.get("plain") else ""))
@@ -190,7 +191,8 @@ def run(cfg, ctx):
                    epochs=cfg["epochs"], seed=cfg["seed"], batch_size=cfg["batch_size"],
                    head_lr=cfg["head_lr"], ema=cfg.get("ema", 0.0),
                    ema_warmup=cfg.get("ema_warmup", False),
-                   lr_schedule=cfg.get("lr_schedule", "const"), steps=cfg.get("steps"))
+                   lr_schedule=cfg.get("lr_schedule", "const"),
+                   batch_order=cfg.get("batch_order", "len"), steps=cfg.get("steps"))
     result = {"best_val": s["best_val"], "best_epoch": s["best_epoch"]}
     if cfg["extra"]:
         result["extra_pages"] = len(ext_p)

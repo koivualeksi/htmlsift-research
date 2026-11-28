@@ -219,3 +219,53 @@ def test_cosine_lr_decays_after_warmup():
     assert np.isclose(lrs[0], 1e-3) and np.isclose(lrs[1], 2e-3)
     assert all(lrs[i] > lrs[i + 1] for i in range(1, len(lrs) - 1))
     assert 0.0 < lrs[-1] < 1e-4
+
+
+def test_batch_order_varies_groups_across_epochs():
+    # jitter and random regroup pages each epoch, while default len keeps fixed groups.
+    from trainers import loop
+    torch.manual_seed(0)
+    d = 8
+    rng = np.random.default_rng(8)
+    train_x = [rng.standard_normal((n, d)).astype(np.float32) for n in [6, 7, 8, 9, 10, 11, 12, 13]]
+    train_y = [(rng.random(len(x)) > 0.5).astype(np.float32) for x in train_x]
+    val_x = [rng.standard_normal((5, d)).astype(np.float32)]
+    obj = Objective({}, train_y, [np.ones(len(y)) for y in train_y], DEV)
+    orig = loop._batches
+    for mode, should_vary in (("len", False), ("jitter", True), ("random", True)):
+        epochs_seen = []
+
+        def spy(xs, order, bs, ml, mt=1 << 30):
+            bs_list = list(orig(xs, order, bs, ml, mt))
+            if len(xs) == len(train_x):
+                epochs_seen.append(frozenset(frozenset(idx) for idx, _ in bs_list))
+            return iter(bs_list)
+
+        loop._batches = spy
+        try:
+            loop.train_head(_heads(d)["linear"], train_x, train_y, val_x, [0],
+                            lambda pages, probs: 0.0, DEV, obj, epochs=3, seed=0,
+                            batch_size=2, batch_order=mode)
+        finally:
+            loop._batches = orig
+        assert (len(set(epochs_seen)) > 1) is should_vary, mode
+
+
+def test_singleton_long_page_receives_augmentation():
+    # Regression guard: a page longer than max_len (packed=None) must still see augmented inputs.
+    from trainers.loop import train_head
+    torch.manual_seed(0)
+    d = 8 + 33
+    train_x = [np.ones((25, d), np.float32)]                 # > max_len=10 -> singleton
+    train_y = [np.array([1.0] + [0.0] * 24, np.float32)]
+    obj = Objective({"feats": "ABC", "text_drop": 1.0}, train_y, [np.ones(25)], DEV)
+    head = _heads(d)["linear"]
+    seen = []
+    hook = head.register_forward_pre_hook(lambda _, inp: seen.append(inp[0].detach().clone()))
+    try:
+        train_head(head, train_x, train_y, train_x, [0], lambda pages, probs: 0.0,
+                   DEV, obj, epochs=1, seed=0, batch_size=2, max_len=10)
+    finally:
+        hook.remove()
+    # First call is the training forward; text columns (0..7) must be zeroed.
+    assert not seen[0][:, :, :8].any() and seen[0][:, :, 8:].all()
