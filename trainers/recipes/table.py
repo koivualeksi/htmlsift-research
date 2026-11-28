@@ -36,6 +36,7 @@ def name(cfg):
                + ("" if cfg.get("len_side", "both") == "both" else cfg["len_side"])
                if cfg.get("len_cap") is not None else "")
             + ("-pn" if cfg.get("page_norm") else "")
+            + (f"-pw{cfg['pos_weight']:g}" if cfg.get("pos_weight") is not None else "")
             + (f"-fp{cfg['fp_weight']:g}" if cfg.get("fp_weight", 1.0) != 1.0 else "")
             + (f"-box{cfg['fp_box']}" if cfg.get("fp_box") is not None else "")
             + (f"-fg{cfg['focal_gamma']:g}" if cfg.get("focal_gamma", 0) else "")

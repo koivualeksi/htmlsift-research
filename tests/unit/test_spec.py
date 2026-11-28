@@ -39,7 +39,7 @@ def test_load_and_expand(tmp_path):
                        "hidden": 256, "epochs": 4, "steps": None, "init": None, "batch_size": 8, "head_lr": 2.0e-3,
                        "train_limit": None, "extra": "custom", "extra_repeat": 0,
                        "len_cap": None, "len_floor": None, "len_side": "both",
-                       "page_norm": False, "fp_weight": 1.0, "fp_box": None,
+                       "page_norm": False, "pos_weight": None, "fp_weight": 1.0, "fp_box": None,
                        "focal_gamma": 0, "label_smooth": 0.0, "smooth_weight": 0.0,
                        "box_mass": 0.0, "page_f1": 0.0, "ema": 0.0, "text_drop": 0.0,
                        "feat_drop": 0.0,
@@ -104,6 +104,9 @@ def test_unknown_top_level_key(tmp_path):
     (dict(fixed={"len_cap": 0, "len_floor": 0.2}), "len_floor in"),
     (dict(fixed={"len_cap": 200, "len_floor": 1.5}), "len_floor in"),
     (dict(fixed={"page_norm": "yes"}), "page_norm must be"),
+    (dict(fixed={"pos_weight": 0}), "pos_weight must"),
+    (dict(fixed={"pos_weight": -1.0}), "pos_weight must"),
+    (dict(fixed={"pos_weight": True}), "pos_weight must"),
     (dict(fixed={"len_side": "neg"}), "needs len_cap"),
     (dict(fixed={"len_cap": 200, "len_floor": 0.2, "len_side": "gold"}), "len_side must"),
     (dict(fixed={"fp_weight": 0}), "fp_weight must"),
@@ -162,7 +165,7 @@ def test_run_yaml_from_before_a_key_passes_check():
     # A run.yaml written before len_cap etc. existed ran with them off; re-running it
     # from that yaml must not fail on the missing keys.
     old = {k: v for k, v in S.expand(table())[0].items()
-           if k not in ("len_cap", "len_floor", "len_side", "page_norm", "fp_weight",
+           if k not in ("len_cap", "len_floor", "len_side", "page_norm", "pos_weight", "fp_weight",
                         "fp_box", "focal_gamma", "label_smooth", "smooth_weight", "box_mass",
                         "ema", "text_drop", "feat_drop", "plain", "steps", "init")}
     S.check(old)
