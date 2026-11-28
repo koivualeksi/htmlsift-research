@@ -41,7 +41,8 @@ def test_load_and_expand(tmp_path):
                        "len_cap": None, "len_floor": None, "len_side": "both",
                        "page_norm": False, "pos_weight": None, "fp_weight": 1.0, "fp_box": None,
                        "focal_gamma": 0, "label_smooth": 0.0, "smooth_weight": 0.0,
-                       "box_mass": 0.0, "page_f1": 0.0, "ema": 0.0, "text_drop": 0.0,
+                       "box_mass": 0.0, "page_f1": 0.0, "ema": 0.0, "ema_warmup": False,
+                       "lr_schedule": "const", "text_drop": 0.0,
                        "feat_drop": 0.0,
                        "plain": False,
                        "export_test": True, "keep": True, "seed": 0}
@@ -122,6 +123,9 @@ def test_unknown_top_level_key(tmp_path):
     (dict(fixed={"box_mass": 1.0, "fp_box": 3, "extra": "custom"}), "only WMB"),
     (dict(fixed={"ema": 1.0}), "ema must"),
     (dict(fixed={"ema": -0.1}), "ema must"),
+    (dict(fixed={"ema_warmup": 1}), "ema_warmup must be"),
+    (dict(fixed={"ema_warmup": True}), "ema_warmup needs ema"),
+    (dict(fixed={"lr_schedule": "linear"}), "unknown lr_schedule"),
     (dict(fixed={"steps": 0}), "steps must"),
     (dict(fixed={"init": 3}), "init must"),
     (dict(fixed={"init": "k.pt", "extra": "custom"}), "init must"),
@@ -167,5 +171,5 @@ def test_run_yaml_from_before_a_key_passes_check():
     old = {k: v for k, v in S.expand(table())[0].items()
            if k not in ("len_cap", "len_floor", "len_side", "page_norm", "pos_weight", "fp_weight",
                         "fp_box", "focal_gamma", "label_smooth", "smooth_weight", "box_mass",
-                        "ema", "text_drop", "feat_drop", "plain", "steps", "init")}
+                        "ema", "ema_warmup", "lr_schedule", "text_drop", "feat_drop", "plain", "steps", "init")}
     S.check(old)

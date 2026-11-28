@@ -167,3 +167,55 @@ def test_steps_budget_sets_epochs_and_scores_four_times():
         finally:
             hook.remove()
         assert len(opt_steps) == n_steps and len(s["history"]) == scored
+
+
+def test_ema_warmup_matches_hand_computed():
+    # ema_warmup ramps decay as min(decay, (1 + n) / (10 + n)) per step after step 1.
+    from trainers.loop import train_head
+    torch.manual_seed(0)
+    d, decay = 16, 0.999
+    rng = np.random.default_rng(6)
+    train_x = [rng.standard_normal((n, d)).astype(np.float32) for n in [5, 12, 3, 20, 7]]
+    train_y = [(rng.random(len(x)) > 0.5).astype(np.float32) for x in train_x]
+    val_x = [rng.standard_normal((n, d)).astype(np.float32) for n in [4, 9]]
+    obj = Objective({}, train_y, [np.ones(len(y)) for y in train_y], DEV)
+    head = _heads(d)["linear"]
+    raw = []
+    hook = register_optimizer_step_post_hook(
+        lambda *_: raw.append(head.state_dict()["out.weight"].clone()))
+    try:
+        train_head(head, train_x, train_y, val_x, list(range(len(val_x))),
+                   lambda pages, probs: 0.0, DEV, obj, epochs=1, seed=0, batch_size=1,
+                   ema=decay, ema_warmup=True)
+    finally:
+        hook.remove()
+    want = raw[0]
+    for n, w in enumerate(raw[1:], start=1):
+        eff = min(decay, (1 + n) / (10 + n))
+        want = eff * want + (1 - eff) * w
+    got = head.state_dict()["out.weight"]
+    assert len(raw) == 5 and torch.allclose(got, want, atol=1e-6)
+
+
+def test_cosine_lr_decays_after_warmup():
+    from trainers.loop import train_head
+    torch.manual_seed(0)
+    d = 16
+    rng = np.random.default_rng(7)
+    train_x = [rng.standard_normal((n, d)).astype(np.float32) for n in [5, 12, 3, 20, 7]]
+    train_y = [(rng.random(len(x)) > 0.5).astype(np.float32) for x in train_x]
+    val_x = [rng.standard_normal((n, d)).astype(np.float32) for n in [4, 9]]
+    obj = Objective({}, train_y, [np.ones(len(y)) for y in train_y], DEV)
+    lrs = []
+    hook = register_optimizer_step_post_hook(lambda opt, *_: lrs.append(opt.param_groups[0]["lr"]))
+    try:
+        train_head(_heads(d)["linear"], train_x, train_y, val_x, list(range(len(val_x))),
+                   lambda pages, probs: 0.0, DEV, obj, epochs=4, seed=0, batch_size=1,
+                   head_lr=2e-3, lr_schedule="cosine")
+    finally:
+        hook.remove()
+    # 20 steps total, warmup = 2: ramps up to 2e-3 then decays monotonically toward 0.
+    assert len(lrs) == 20
+    assert np.isclose(lrs[0], 1e-3) and np.isclose(lrs[1], 2e-3)
+    assert all(lrs[i] > lrs[i + 1] for i in range(1, len(lrs) - 1))
+    assert 0.0 < lrs[-1] < 1e-4

@@ -26,11 +26,13 @@ DEFAULTS = {
               "pos_weight": None,
               "fp_weight": 1.0, "fp_box": None, "text_drop": 0.0, "feat_drop": 0.0,
               "focal_gamma": 0, "label_smooth": 0.0, "smooth_weight": 0.0, "box_mass": 0.0,
-              "page_f1": 0.0, "ema": 0.0, "plain": False, "export_test": True, "keep": True},
+              "page_f1": 0.0, "ema": 0.0, "ema_warmup": False, "lr_schedule": "const",
+              "plain": False, "export_test": True, "keep": True},
 }
 EXTRAS = ("custom",)
 EMBS = ("fp32", "int8")
 LEN_SIDES = ("both", "pos", "neg")
+LR_SCHEDULES = ("const", "cosine")
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,12 @@ def check(cfg):
             raise ValueError(f"page_f1 must be >= 0, got {cfg['page_f1']!r}")
         if not (isinstance(cfg["ema"], (int, float)) and 0 <= cfg["ema"] < 1):
             raise ValueError(f"ema must be in [0, 1), got {cfg['ema']!r}")
+        if not isinstance(cfg["ema_warmup"], bool):
+            raise ValueError(f"ema_warmup must be true or false, got {cfg['ema_warmup']!r}")
+        if cfg["ema_warmup"] and not cfg["ema"]:
+            raise ValueError("ema_warmup needs ema > 0")
+        if cfg["lr_schedule"] not in LR_SCHEDULES:
+            raise ValueError(f"unknown lr_schedule {cfg['lr_schedule']!r}; one of {LR_SCHEDULES}")
         td, fd = cfg["text_drop"], cfg["feat_drop"]
         if not (all(isinstance(v, (int, float)) and v >= 0 for v in (td, fd)) and td + fd <= 1
                 and (td + fd == 0 or cfg["feats"])):

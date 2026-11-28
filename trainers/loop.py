@@ -3,6 +3,8 @@ leave the model holding the best epoch's weights. train_encoder fine-tunes an
 encoder+head on token windows (recipe finetune); train_head trains a head alone on
 frozen, pre-pooled block inputs, batched over pages (recipe table).
 """
+import math
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -159,15 +161,29 @@ def _forward(head, xs, idx, packed, dev):
     return head(torch.from_numpy(x).to(dev), mt), mt
 
 
+def _ema_warmup_fn(decay):
+    """EMA with decay ramp min(decay, (1 + n) / (10 + n)), so step-1 random weights wash
+    out in ~20 steps instead of ~1 / (1 - decay)."""
+    @torch.no_grad()
+    def fn(avg_list, model_list, num_averaged):
+        n = int(num_averaged)
+        d = min(decay, (1 + n) / (10 + n))
+        torch._foreach_lerp_(avg_list, model_list, 1.0 - d)
+    return fn
+
+
 def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objective,
                *, epochs=4, head_lr=1e-3, seed=0, batch_size=64,
-               max_len=2048, max_tokens=32768, ema=0.0, steps=None):
+               max_len=2048, max_tokens=32768, ema=0.0, ema_warmup=False,
+               lr_schedule="const", steps=None):
     """Train a per-block head on FROZEN, pre-pooled inputs, batched over pages
     (length-bucketed, padded, masked; the masked forward is per-block identical to the
     unbatched path). train_x/val_x are lists of [n_blocks, d_in] aligned with train_y /
     val_pages; objective (trainers.objective) gives the batch loss. ema > 0 scores, selects
     and keeps an exponential moving average of the weights (that decay per step) while the
-    raw weights train on. steps, when given, replaces epochs with a budget of at least that
+    raw weights train on; ema_warmup ramps the EMA decay over the first steps so step-1
+    weights wash out quickly. lr_schedule is 'const' (warmup then hold) or 'cosine' (warmup
+    then cosine decay to 0). steps, when given, replaces epochs with a budget of at least that
     many optimiser steps, scored 4 times as the 4-epoch run is: a per-step EMA over the
     handful of steps a small train set gets in 4 epochs is still near its first step's
     weights. Leaves head holding the best scored weights and returns
@@ -180,16 +196,26 @@ def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objecti
     if steps is not None:
         epochs = -(-steps // per_epoch)
     every = -(-epochs // 4) if steps is not None else 1
-    # Linear LR warmup over the first 10% of steps, then hold: a 4-layer
-    # transformer from a cold high-lr start diverges (val -> 0); warmup plus the
-    # grad-clip below stabilise it. BiGRU/linear are unaffected.
+    # Linear LR warmup over the first 10% of steps, then hold ('const') or cosine decay
+    # ('cosine'): a 4-layer transformer from a cold high-lr start diverges (val -> 0);
+    # warmup plus the grad-clip below stabilise it. BiGRU/linear are unaffected.
     n_steps = epochs * per_epoch
     warmup = max(1, n_steps // 10)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warmup))
+
+    def lr_fn(s):
+        if s + 1 < warmup:
+            return (s + 1) / warmup
+        if lr_schedule == "const":
+            return 1.0
+        prog = min(1.0, (s + 1 - warmup) / max(1, n_steps - warmup + 1))
+        return 0.5 * (1.0 + math.cos(math.pi * prog))
+
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_fn)
     rng = np.random.default_rng(seed)
     scored = head
     if ema:
-        avg = AveragedModel(head, multi_avg_fn=get_ema_multi_avg_fn(ema), use_buffers=True)
+        avg_fn = _ema_warmup_fn(ema) if ema_warmup else get_ema_multi_avg_fn(ema)
+        avg = AveragedModel(head, multi_avg_fn=avg_fn, use_buffers=True)
         scored = avg.module
     best, best_state, history = {"val": -1.0, "epoch": 0}, None, []
     for epoch in range(1, epochs + 1):

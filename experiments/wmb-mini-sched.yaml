@@ -1,0 +1,12 @@
+# LR decay (cosine vs const) and EMA decay warmup on the 0.3.0 candidate
+# (ema 0.999 + smooth_weight 1 + page_f1 4, baseline val 0.8739 / test 0.9130 over 9 seeds).
+# const + ema_warmup isolates the EMA ramp; cosine + ema_warmup adds cosine LR decay.
+name: wmb-mini-sched
+recipe: table
+board: wmb
+ema: 0.999
+ema_warmup: true
+smooth_weight: 1.0
+page_f1: 4.0
+sweep:
+  lr_schedule: [const, cosine]

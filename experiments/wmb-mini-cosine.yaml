@@ -1,0 +1,8 @@
+# Cosine LR decay WITHOUT EMA on the 0.3.0 candidate (smooth_weight 1 + page_f1 4),
+# to test whether cosine decay alone matches or beats ema 0.999 (val 0.8739).
+name: wmb-mini-cosine
+recipe: table
+board: wmb
+lr_schedule: cosine
+smooth_weight: 1.0
+page_f1: 4.0
