@@ -36,6 +36,7 @@ def name(cfg):
                + ("" if cfg.get("len_side", "both") == "both" else cfg["len_side"])
                if cfg.get("len_cap") is not None else "")
             + ("-pn" if cfg.get("page_norm") else "")
+            + (f"-pw{cfg['pos_weight']:g}" if cfg.get("pos_weight") is not None else "")
             + (f"-fp{cfg['fp_weight']:g}" if cfg.get("fp_weight", 1.0) != 1.0 else "")
             + (f"-box{cfg['fp_box']}" if cfg.get("fp_box") is not None else "")
             + (f"-fg{cfg['focal_gamma']:g}" if cfg.get("focal_gamma", 0) else "")
@@ -44,6 +45,9 @@ def name(cfg):
             + (f"-bm{cfg['box_mass']:g}" if cfg.get("box_mass", 0.0) else "")
             + (f"-pf{cfg['page_f1']:g}" if cfg.get("page_f1", 0.0) else "")
             + (f"-ema{cfg['ema']:g}" if cfg.get("ema", 0.0) else "")
+            + ("-emaw" if cfg.get("ema_warmup") else "")
+            + (f"-{cfg['lr_schedule']}" if cfg.get("lr_schedule", "const") != "const" else "")
+            + (f"-bo{cfg['batch_order']}" if cfg.get("batch_order", "len") != "len" else "")
             + (f"-td{cfg['text_drop']:g}" if cfg.get("text_drop", 0.0) else "")
             + (f"-fd{cfg['feat_drop']:g}" if cfg.get("feat_drop", 0.0) else "")
             + ("-plain" if cfg.get("plain") else ""))
@@ -185,7 +189,10 @@ def run(cfg, ctx):
                    Objective(cfg, yt, [p["chars"] for p in tp], ctx.dev,
                              [p["box"] for p in tp]),
                    epochs=cfg["epochs"], seed=cfg["seed"], batch_size=cfg["batch_size"],
-                   head_lr=cfg["head_lr"], ema=cfg.get("ema", 0.0), steps=cfg.get("steps"))
+                   head_lr=cfg["head_lr"], ema=cfg.get("ema", 0.0),
+                   ema_warmup=cfg.get("ema_warmup", False),
+                   lr_schedule=cfg.get("lr_schedule", "const"),
+                   batch_order=cfg.get("batch_order", "len"), steps=cfg.get("steps"))
     result = {"best_val": s["best_val"], "best_epoch": s["best_epoch"]}
     if cfg["extra"]:
         result["extra_pages"] = len(ext_p)

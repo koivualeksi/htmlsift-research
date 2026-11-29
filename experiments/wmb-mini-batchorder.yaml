@@ -1,0 +1,12 @@
+# Epoch-level batch ordering on the 0.3.0 candidate (ema 0.999 + smooth_weight 1 +
+# page_f1 4, baseline val 0.8739 / test 0.9130 over 9 seeds). Default batch_order="len"
+# groups the exact same 8 length-adjacent pages every epoch; jitter keeps length
+# bucketing with fresh groups each epoch, random mixes short and long pages freely.
+name: wmb-mini-batchorder
+recipe: table
+board: wmb
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0
+sweep:
+  batch_order: [jitter, random]

@@ -30,10 +30,14 @@ class Objective:
             # once in the loss however many rows it has.
             self.w = [w / w.sum() for w in self.w]
         # By weight, not row count: content rows run longer, so a count-based pos_weight
-        # on top of a length weight would tilt the loss toward content.
-        pos = sum(float((w * y).sum()) for w, y in zip(self.w, train_y))
-        neg = sum(float((w * (1 - y)).sum()) for w, y in zip(self.w, train_y))
-        self.pos_weight = torch.tensor(neg / pos, device=dev)
+        # on top of a length weight would tilt the loss toward content. An explicit float
+        # overrides the automatic neg/pos balance (e.g. 1.0 for unweighted BCE).
+        pw = cfg.get("pos_weight")
+        if pw is None:
+            pos = sum(float((w * y).sum()) for w, y in zip(self.w, train_y))
+            neg = sum(float((w * (1 - y)).sum()) for w, y in zip(self.w, train_y))
+            pw = neg / pos
+        self.pos_weight = torch.tensor(float(pw), device=dev)
         # The weight a pick of each gold-free block costs: fp_weight, or with fp_box only
         # inside a gold-free box of at least fp_box lines (blocks.box_sizes), 1 elsewhere.
         fp, box_min = cfg.get("fp_weight", 1.0), cfg.get("fp_box")

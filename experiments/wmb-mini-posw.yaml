@@ -1,0 +1,11 @@
+# Fixed pos_weight on the 0.3.0 candidate (ema 0.999 + smooth_weight 1 + page_f1 4,
+# baseline val 0.8739 / test 0.9130 over 9 seeds). Default pos_weight = neg/pos (~2-3x)
+# tilts BCE toward recall at threshold 0.5 while page_f1 pulls toward balanced F1.
+name: wmb-mini-posw
+recipe: table
+board: wmb
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0
+sweep:
+  pos_weight: [0.75, 1.0, 1.5]

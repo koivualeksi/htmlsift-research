@@ -209,3 +209,14 @@ def test_feat_drop_zeroes_feats_keeps_text():
     xs, out = _drop_pages({"feat_drop": 1.0})
     for o, x in zip(out, xs):
         assert not o[:, 8:].any() and np.array_equal(o[:, :8], x[:, :8])
+
+
+def test_explicit_pos_weight_overrides_class_balance():
+    # Imbalanced labels (1 pos, 3 neg -> auto pos_weight 3.0), overridden to 1.0.
+    train_y = [np.array([1, 0, 0, 0], np.float32)]
+    obj = Objective({"pos_weight": 1.0}, train_y, [np.ones(4)], DEV)
+    assert float(obj.pos_weight) == 1.0
+    logits = torch.tensor([[0.5, -0.5, 1.0, -1.0]])
+    y = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
+    want = F.binary_cross_entropy_with_logits(logits, y, reduction="mean")
+    assert torch.allclose(obj.loss(logits, y, torch.ones_like(logits), [0]), want)

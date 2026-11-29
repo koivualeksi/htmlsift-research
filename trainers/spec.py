@@ -23,13 +23,18 @@ DEFAULTS = {
               "hidden": 256, "epochs": 4, "steps": None, "init": None, "batch_size": 8, "head_lr": 2.0e-3,
               "train_limit": None, "extra": None, "extra_repeat": None,
               "len_cap": None, "len_floor": None, "len_side": "both", "page_norm": False,
+              "pos_weight": None,
               "fp_weight": 1.0, "fp_box": None, "text_drop": 0.0, "feat_drop": 0.0,
               "focal_gamma": 0, "label_smooth": 0.0, "smooth_weight": 0.0, "box_mass": 0.0,
-              "page_f1": 0.0, "ema": 0.0, "plain": False, "export_test": True, "keep": True},
+              "page_f1": 0.0, "ema": 0.0, "ema_warmup": False, "lr_schedule": "const",
+              "batch_order": "len",
+              "plain": False, "export_test": True, "keep": True},
 }
 EXTRAS = ("custom",)
 EMBS = ("fp32", "int8")
 LEN_SIDES = ("both", "pos", "neg")
+LR_SCHEDULES = ("const", "cosine")
+BATCH_ORDERS = ("len", "jitter", "random")
 
 
 @dataclass(frozen=True)
@@ -103,6 +108,9 @@ def check(cfg):
                              f"got {cfg['len_side']!r}")
         if not isinstance(cfg["page_norm"], bool):
             raise ValueError(f"page_norm must be true or false, got {cfg['page_norm']!r}")
+        pw = cfg["pos_weight"]
+        if pw is not None and (isinstance(pw, bool) or not isinstance(pw, (int, float)) or pw <= 0):
+            raise ValueError(f"pos_weight must be a positive number or None, got {pw!r}")
         if not (isinstance(cfg["fp_weight"], (int, float)) and cfg["fp_weight"] > 0):
             raise ValueError(f"fp_weight must be a positive number, got {cfg['fp_weight']!r}")
         box = cfg["fp_box"]
@@ -126,6 +134,14 @@ def check(cfg):
             raise ValueError(f"page_f1 must be >= 0, got {cfg['page_f1']!r}")
         if not (isinstance(cfg["ema"], (int, float)) and 0 <= cfg["ema"] < 1):
             raise ValueError(f"ema must be in [0, 1), got {cfg['ema']!r}")
+        if not isinstance(cfg["ema_warmup"], bool):
+            raise ValueError(f"ema_warmup must be true or false, got {cfg['ema_warmup']!r}")
+        if cfg["ema_warmup"] and not cfg["ema"]:
+            raise ValueError("ema_warmup needs ema > 0")
+        if cfg["lr_schedule"] not in LR_SCHEDULES:
+            raise ValueError(f"unknown lr_schedule {cfg['lr_schedule']!r}; one of {LR_SCHEDULES}")
+        if cfg["batch_order"] not in BATCH_ORDERS:
+            raise ValueError(f"unknown batch_order {cfg['batch_order']!r}; one of {BATCH_ORDERS}")
         td, fd = cfg["text_drop"], cfg["feat_drop"]
         if not (all(isinstance(v, (int, float)) and v >= 0 for v in (td, fd)) and td + fd <= 1
                 and (td + fd == 0 or cfg["feats"])):
