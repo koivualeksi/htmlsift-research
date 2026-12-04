@@ -49,8 +49,7 @@ def carried_features(bench, ck):
     CARRIED (training-board) stats then sliced to the group -- a foreign board normalized
     by the training yardstick, never its own (as bench/speed/frontend.py:build_feats_fn).
     apply_zscore runs on the FULL layout before the slice, since ck['zscore'] indexes it.
-    Only table ckpts carry stats; the encoder keeper is text-only, so an encoder ckpt with
-    features cross-board is unsupported."""
+    Any ckpt trained with features (table, or finetune with feats) carries zscore."""
     group = ck.get("feats")
     if not group:
         return None

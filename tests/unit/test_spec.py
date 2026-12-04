@@ -10,7 +10,7 @@ TABLE = """\
 name: {name}
 recipe: table
 board: wmb
-extra: custom
+extra: neutral-distill
 model: 97m
 sweep:
   extra_repeat: [0, 1, 5]
@@ -37,7 +37,7 @@ def test_load_and_expand(tmp_path):
     assert runs[0] == {"recipe": "table", "board": "wmb",
                        "model": "97m", "emb": "fp32", "head": "bigru", "feats": "ABC",
                        "hidden": 256, "epochs": 4, "steps": None, "init": None, "batch_size": 8, "head_lr": 2.0e-3,
-                       "train_limit": None, "extra": "custom", "extra_repeat": 0,
+                       "train_limit": None, "extra": "neutral-distill", "extra_repeat": 0, "extra_weight": 1.0,
                        "len_cap": None, "len_floor": None, "len_side": "both",
                        "page_norm": False, "pos_weight": None, "fp_weight": 1.0, "fp_box": None,
                        "focal_gamma": 0, "label_smooth": 0.0, "smooth_weight": 0.0,
@@ -70,7 +70,7 @@ def test_sweep_crosses_in_yaml_order():
 
 def test_extra_repeat_defaults_to_one_only_with_extra():
     assert S.expand(table())[0]["extra_repeat"] is None
-    assert S.expand(table(fixed={"extra": "custom"}))[0]["extra_repeat"] == 1
+    assert S.expand(table(fixed={"extra": "neutral-distill"}))[0]["extra_repeat"] == 1
 
 
 def test_name_must_match_stem(tmp_path):
@@ -100,7 +100,7 @@ def test_unknown_top_level_key(tmp_path):
     (dict(fixed={"keep": False}), "set keep"),
     (dict(sweep={"keep": [True, False]}), "set keep"),        # one swept value is enough
     (dict(fixed={"emb": "lowrank128"}), "unknown emb"),
-    (dict(fixed={"extra": "custom", "train_limit": 250}), "extra with train_limit"),
+    (dict(fixed={"extra": "neutral-distill", "train_limit": 250}), "extra with train_limit"),
     (dict(fixed={"len_cap": 200}), "len_floor in"),
     (dict(fixed={"len_cap": 0, "len_floor": 0.2}), "len_floor in"),
     (dict(fixed={"len_cap": 200, "len_floor": 1.5}), "len_floor in"),
@@ -113,14 +113,14 @@ def test_unknown_top_level_key(tmp_path):
     (dict(fixed={"fp_weight": 0}), "fp_weight must"),
     (dict(fixed={"fp_box": 5}), "needs fp_weight"),
     (dict(fixed={"fp_weight": 2.0, "fp_box": 0}), "fp_box must"),
-    (dict(fixed={"fp_weight": 2.0, "fp_box": 5, "extra": "custom"}), "only WMB"),
+    (dict(fixed={"fp_weight": 2.0, "fp_box": 5, "extra": "neutral-distill"}), "only WMB"),
     (dict(fixed={"focal_gamma": -1}), "focal_gamma must"),
     (dict(fixed={"label_smooth": 0.5}), "label_smooth must"),
     (dict(fixed={"label_smooth": -0.1}), "label_smooth must"),
     (dict(fixed={"smooth_weight": -1.0}), "smooth_weight must"),
     (dict(fixed={"box_mass": 1.0}), "needs fp_box"),
     (dict(fixed={"box_mass": -1.0, "fp_box": 3}), "box_mass must"),
-    (dict(fixed={"box_mass": 1.0, "fp_box": 3, "extra": "custom"}), "only WMB"),
+    (dict(fixed={"box_mass": 1.0, "fp_box": 3, "extra": "neutral-distill"}), "only WMB"),
     (dict(fixed={"ema": 1.0}), "ema must"),
     (dict(fixed={"ema": -0.1}), "ema must"),
     (dict(fixed={"ema_warmup": 1}), "ema_warmup must be"),
@@ -129,18 +129,18 @@ def test_unknown_top_level_key(tmp_path):
     (dict(fixed={"batch_order": "shuffle"}), "unknown batch_order"),
     (dict(fixed={"steps": 0}), "steps must"),
     (dict(fixed={"init": 3}), "init must"),
-    (dict(fixed={"init": "k.pt", "extra": "custom"}), "init must"),
+    (dict(fixed={"init": "k.pt", "extra": "neutral-distill"}), "init must"),
     (dict(sweep={"steps": [100, True]}), "steps must"),
     (dict(fixed={"text_drop": 0.6, "feat_drop": 0.6}), "sum <= 1"),
     (dict(fixed={"feat_drop": -0.1}), "sum <= 1"),
     (dict(fixed={"text_drop": 0.3, "feats": None}), "need feats"),
     (dict(fixed={"plain": 1}), "plain must be"),
-    (dict(fixed={"plain": True, "extra": "custom"}), "only WMB"),
+    (dict(fixed={"plain": True, "extra": "neutral-distill"}), "only WMB"),
     (dict(board="wcxb", fixed={"plain": True}), "only WMB"),
     (dict(board="wcxb", fixed={"feats": "ABCD"}), "only WMB"),
-    (dict(fixed={"feats": "ABCD", "extra": "custom"}), "only WMB"),
+    (dict(fixed={"feats": "ABCD", "extra": "neutral-distill"}), "only WMB"),
     (dict(board="wcxb", fixed={"feats": "ABCE"}), "only WMB"),
-    (dict(fixed={"feats": "ABCE", "extra": "custom"}), "only WMB"),
+    (dict(fixed={"feats": "ABCE", "extra": "neutral-distill"}), "only WMB"),
 ])
 def test_invalid_spec_raises(kw, msg):
     with pytest.raises(ValueError, match=msg):

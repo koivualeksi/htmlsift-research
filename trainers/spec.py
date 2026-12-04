@@ -21,7 +21,7 @@ DEFAULTS = {
                  "export_test": True, "keep": False},
     "table": {"model": "311m", "emb": "fp32", "head": "bigru", "feats": "ABC",
               "hidden": 256, "epochs": 4, "steps": None, "init": None, "batch_size": 8, "head_lr": 2.0e-3,
-              "train_limit": None, "extra": None, "extra_repeat": None,
+              "train_limit": None, "extra": None, "extra_repeat": None, "extra_weight": 1.0,
               "len_cap": None, "len_floor": None, "len_side": "both", "page_norm": False,
               "pos_weight": None,
               "fp_weight": 1.0, "fp_box": None, "text_drop": 0.0, "feat_drop": 0.0,
@@ -30,7 +30,7 @@ DEFAULTS = {
               "batch_order": "len",
               "plain": False, "export_test": True, "keep": True},
 }
-EXTRAS = ("custom",)
+EXTRAS = ("neutral-distill",)
 EMBS = ("fp32", "int8")
 LEN_SIDES = ("both", "pos", "neg")
 LR_SCHEDULES = ("const", "cosine")
@@ -76,6 +76,11 @@ def check(cfg):
         raise ValueError(f"unknown extra {cfg['extra']!r}; one of {EXTRAS}")
     if cfg.get("extra") is None and cfg.get("extra_repeat") is not None:
         raise ValueError("extra_repeat needs an extra")
+    ew = cfg.get("extra_weight", 1.0)
+    if isinstance(ew, bool) or not isinstance(ew, (int, float)) or ew <= 0:
+        raise ValueError(f"extra_weight must be a positive number, got {ew!r}")
+    if cfg.get("extra") is None and ew != 1.0:
+        raise ValueError("extra_weight != 1.0 needs an extra")
     if cfg.get("extra") is not None and cfg["train_limit"] is not None:
         raise ValueError("extra with train_limit is unsupported (the z-score refit "
                          "would have to decide whether extra pages count)")

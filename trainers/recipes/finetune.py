@@ -5,12 +5,13 @@ encoder+head from an encoder keeper instead of the pretrained backbone and a ran
 import copy
 
 import torch
+from htmlsift.core.features import apply_zscore
 from transformers import AutoTokenizer
 
 from core.loader import resolve_ckpt
 from core.model import build_encoder, build_head, infer_page
 from core.quant import emb_int8_fakequant, patch_qat_w8a8, ptq_dynamic
-from core.training import feature_dim
+from core.training import feature_dim, zscore_stats
 from trainers.loop import train_encoder
 from trainers.recipes import bench, cached
 from vendors.shared import bench_ops
@@ -43,21 +44,48 @@ def build_model(arm, dev):
     return encoder, head
 
 
-def _pages(ctx, cfg, arm):
-    """Tokenizer, (train, val, val scorer) and z-scored feats -- the expensive step,
+def _init(cfg, arm, dev):
+    """Resolve and validate an encoder keeper for init."""
+    ck = resolve_ckpt(cfg["init"], dev)
+    keys = ("model", "layers", "head", "cap", "feats", "hidden")
+    if ck.get("kind") is not None or any(ck.get(k) != arm.get(k) for k in keys):
+        raise ValueError(f"init {cfg['init']}: needs an encoder keeper of arm "
+                         f"{ {k: arm.get(k) for k in keys} }, got { {k: ck.get(k) for k in keys} }")
+    if arm.get("feats") and ck.get("zscore") is None:
+        raise ValueError(f"init {cfg['init']}: feature keeper carries no zscore stats")
+    return ck
+
+
+def _feats(cfg, b, ids, ck=None):
+    """(z-scored features {track_id: [n, F]}, full-layout zscore stats) or (None, None)."""
+    g = cfg["feats"]
+    if not g:
+        return None, None
+    if ck is not None:
+        return bench_ops.carried_features(b, ck), ck["zscore"]
+    if ids is not None:
+        raw, _ = b.load_features(g)
+        st = zscore_stats([raw[t] for t in ids if t in raw], g)
+        return {t: apply_zscore(a, st) for t, a in raw.items()}, bench_ops.feature_stats(
+            b.raw_features(), ids, g)
+    return b.load_features(g)[1], b.feature_stats(g)
+
+
+def _pages(ctx, cfg, arm, ck=None):
+    """Tokenizer, (train, val, val scorer), z-scored feats and carried zscore stats --
     shared by every run with the same board, holdout, model, cap, feats, train_limit."""
     b = bench(ctx, cfg)
 
     def build():
         tok = AutoTokenizer.from_pretrained(arm["model"])
-        fz = b.load_features(arm["feats"])[1] if arm["feats"] else None
         ids = b.train_subset(cfg["train_limit"]) if cfg["train_limit"] is not None else None
+        fz, zstats = _feats(cfg, b, ids, ck)
         train_p = b.build_pages(tok, "train", WINDOW, arm["cap"], fz, ctx.limit, ids=ids)
         val_p = b.build_pages(tok, "val", WINDOW, arm["cap"], fz, ctx.limit)
-        return tok, (train_p, val_p, b.build_val_scorer(val_p, ctx.eval_workers)), fz
+        return tok, (train_p, val_p, b.build_val_scorer(val_p, ctx.eval_workers)), fz, zstats
 
     key = (cfg["board"], cfg["holdout"], cfg["model"], cfg["cap"], cfg["feats"],
-           cfg["train_limit"])
+           cfg["train_limit"], cfg.get("init") if arm["feats"] else None)
     return cached(ctx, "pages", key, build)
 
 
@@ -108,15 +136,11 @@ def _quant_eval(ctx, b, model, tok, fz, arm, result, export_test):
 def run(cfg, ctx):
     arm = _arm(cfg)
     b = bench(ctx, cfg)
-    tok, pages, fz = _pages(ctx, cfg, arm)
+    ck = _init(cfg, arm, ctx.dev) if cfg.get("init") is not None else None
+    tok, pages, fz, zstats = _pages(ctx, cfg, arm, ck)
     torch.manual_seed(cfg["seed"])            # head init is part of the seed
     enc, head = build_model(arm, ctx.dev)
-    if cfg.get("init") is not None:
-        ck = resolve_ckpt(cfg["init"], ctx.dev)
-        keys = ("model", "layers", "head", "cap", "feats", "hidden")
-        if ck.get("kind") is not None or any(ck.get(k) != arm.get(k) for k in keys):
-            raise ValueError(f"init {cfg['init']}: needs an encoder keeper of arm "
-                             f"{ {k: arm.get(k) for k in keys} }, got { {k: ck.get(k) for k in keys} }")
+    if ck is not None:
         enc.load_state_dict(ck["encoder"])
         head.load_state_dict(ck["head_state"])
         del ck
@@ -124,8 +148,11 @@ def run(cfg, ctx):
         patch_qat_w8a8(enc)
     ckpt = ctx.folder / "ckpt.pt" if cfg["keep"] else None
     hp = {"head_lr": arm["head_lr"]} if "head_lr" in arm else {}
+    meta = {**arm, "seed": cfg["seed"]}
+    if zstats is not None:
+        meta["zscore"] = zstats
     s = train_encoder(enc, head, *pages, ctx.dev, seed=cfg["seed"], epochs=cfg["epochs"],
-                      out_path=ckpt, meta={**arm, "seed": cfg["seed"]}, steps=cfg.get("steps"),
+                      out_path=ckpt, meta=meta, steps=cfg.get("steps"),
                       **hp)
     result = {"best_val": s["best_val"], "best_epoch": s["best_epoch"]}
     curves = [{"epoch": m["epoch"], "val": m["val"], "block_f1": m["block_f1"], "loss": m["loss"]}

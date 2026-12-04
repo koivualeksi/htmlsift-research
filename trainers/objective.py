@@ -14,10 +14,39 @@ def len_weight(chars, cap, floor):
     return np.clip(np.asarray(chars, np.float32) / cap, floor, 1.0)
 
 
+class _AugSeq:
+    """Lazy per-page modality dropout view so large corpora avoid duplicating RAM."""
+
+    def __init__(self, xs, draws, text_drop, feat_drop, n_feat):
+        self.xs = xs
+        self.draws = draws
+        self.text_drop = text_drop
+        self.feat_drop = feat_drop
+        self.n_feat = n_feat
+        self.lengths = getattr(xs, "lengths", None)
+
+    def __len__(self):
+        return len(self.xs)
+
+    def __getitem__(self, i):
+        x = self.xs[i]
+        u = self.draws[i]
+        if u < self.text_drop + self.feat_drop:
+            d = x.shape[1] - self.n_feat
+            x = x.copy()
+            x[:, slice(None, d) if u < self.text_drop else slice(d, None)] = 0
+        return x
+
+    def __iter__(self):
+        for i in range(len(self)):
+            yield self[i]
+
+
 class Objective:
-    def __init__(self, cfg, train_y, train_chars, dev, train_box=None):
+    def __init__(self, cfg, train_y, train_chars, dev, train_box=None, page_weights=None):
         """train_y, train_chars and train_box are per train page, in train_head's train_x
-        order. train_box is only read with fp_box set."""
+        order. train_box is only read with fp_box set. page_weights scales each page's
+        loss contribution (e.g. downweighting pseudo-labeled extra pages)."""
         cap, side = cfg.get("len_cap"), cfg.get("len_side", "both")
         self.w = [np.ones(len(c), np.float32) for c in train_chars]
         if cap:
@@ -29,6 +58,11 @@ class Objective:
             # WMB F1 is a mean over pages: each page's weights sum to 1, so a page counts
             # once in the loss however many rows it has.
             self.w = [w / w.sum() for w in self.w]
+        self.page_w = None
+        if page_weights is not None:
+            pw_arr = np.asarray(page_weights, np.float32)
+            self.w = [w * float(pw_i) for w, pw_i in zip(self.w, pw_arr, strict=True)]
+            self.page_w = torch.tensor(pw_arr / max(float(pw_arr.mean()), 1e-8), device=dev)
         # By weight, not row count: content rows run longer, so a count-based pos_weight
         # on top of a length weight would tilt the loss toward content. An explicit float
         # overrides the automatic neg/pos balance (e.g. 1.0 for unweighted BCE).
@@ -68,14 +102,10 @@ class Objective:
         text-dropped, feat-dropped or intact, so a page never loses both. Rows are
         [text | feats] (table.run's cat); zeroed feats sit at the train mean of the
         z-scored columns. An intact page is passed through uncopied."""
-        out = []
-        for x, u in zip(xs, self.rng.random(len(xs))):
-            if u < self.text_drop + self.feat_drop:
-                d = x.shape[1] - self.n_feat
-                x = x.copy()
-                x[:, slice(None, d) if u < self.text_drop else slice(d, None)] = 0
-            out.append(x)
-        return out
+        if not (self.text_drop + self.feat_drop):
+            return xs
+        return _AugSeq(xs, self.rng.random(len(xs)), self.text_drop,
+                       self.feat_drop, self.n_feat)
 
     def loss(self, logits, y, valid, idx):
         """Weighted mean of per-block BCE over the valid (non-pad) blocks; idx names the
@@ -98,13 +128,13 @@ class Objective:
         # Online hard negatives: a gold-free block the model currently selects costs its
         # fp weight. Weight 1 multiplies by 1, leaving the loss bit-identical.
         picked = torch.sigmoid(logits.detach()) > THRESHOLD
-        w = w * torch.where((y == 0) & picked, torch.from_numpy(fp).to(logits.device), 1.0)
+        w = w * torch.where((y < 0.5) & picked, torch.from_numpy(fp).to(logits.device), 1.0)
         loss = (per * w).sum() / w.sum()
         if self.nb:
-            # Neighbour smoothness over pairs of equal gold label only, so a true content
-            # edge stays free to be sharp while an isolated flip inside a run is pulled back.
+            # Neighbour smoothness over pairs of equal binarized gold/teacher label only, so a
+            # true content edge stays free to be sharp while an isolated flip inside a run is pulled back.
             p = torch.sigmoid(logits)
-            pair = valid[:, 1:] * valid[:, :-1] * (y[:, 1:] == y[:, :-1])
+            pair = valid[:, 1:] * valid[:, :-1] * ((y[:, 1:] > 0.5) == (y[:, :-1] > 0.5))
             loss = loss + self.nb * (pair * (p[:, 1:] - p[:, :-1]) ** 2).sum() / pair.sum()
         if self.box_mass:
             # A box's mean prob against 0, so a whole gold-free container is pushed down
@@ -130,10 +160,16 @@ class Objective:
                 c[r, :len(self.chars[k])] = self.chars[k]
             c = valid * torch.from_numpy(c).to(logits.device)
             pc = torch.sigmoid(logits) * c
-            tp, sel, gold = (pc * y).sum(1), pc.sum(1), (c * y).sum(1)
+            # Binarize soft teacher probs for F1 so low-prob boilerplate mass does not
+            # inflate gold and all-negative teacher pages hit the empty-page branch.
+            y_f1 = (y > THRESHOLD).to(y.dtype)
+            tp, sel, gold = (pc * y_f1).sum(1), pc.sum(1), (c * y_f1).sum(1)
             # A gold-free page scores 1 only if nothing is selected (rouge_utils: both empty),
             # so its F1 is softened to 100 / (sel + 100): 100 selected chars cost half.
             # eps 1 keeps the unused branch finite on a page of all-empty rows.
             f1 = torch.where(gold > 0, 2 * tp / (sel + gold + 1), 100 / (sel + 100))
-            loss = loss + self.page_f1 * (1 - f1).mean()
+            err = 1 - f1
+            if self.page_w is not None:
+                err = err * self.page_w[torch.as_tensor(idx, device=logits.device)]
+            loss = loss + self.page_f1 * err.mean()
         return loss

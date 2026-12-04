@@ -21,8 +21,8 @@ def run(recipe, legacy=False, **over):
     ("table", {"feats": None}, "wmb/ckpt/311m-table-bigru-fnone_s1.pt"),
     ("table", {"model": "97m", "emb": "int8", "hidden": 128},
      "wmb/ckpt/97m-table-int8-h128-bigru-fABC_s1.pt"),
-    ("table", {"extra": "custom", "extra_repeat": 5},
-     "wmb/ckpt/311m-table+custom5-bigru-fABC_s1.pt"),
+    ("table", {"extra": "neutral-distill", "extra_repeat": 5},
+     "wmb/ckpt/311m-table+neutral-distill5-bigru-fABC_s1.pt"),
 ])
 def test_target_matches_the_existing_keeper_names(recipe, over, want):
     assert promote.target(run(recipe, **over)) == want
