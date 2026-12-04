@@ -231,23 +231,23 @@ def test_batch_order_varies_groups_across_epochs():
     train_y = [(rng.random(len(x)) > 0.5).astype(np.float32) for x in train_x]
     val_x = [rng.standard_normal((5, d)).astype(np.float32)]
     obj = Objective({}, train_y, [np.ones(len(y)) for y in train_y], DEV)
-    orig = loop._batches
+    orig = loop._batch_groups
     for mode, should_vary in (("len", False), ("jitter", True), ("random", True)):
         epochs_seen = []
 
-        def spy(xs, order, bs, ml, mt=1 << 30):
-            bs_list = list(orig(xs, order, bs, ml, mt))
-            if len(xs) == len(train_x):
-                epochs_seen.append(frozenset(frozenset(idx) for idx, _ in bs_list))
-            return iter(bs_list)
+        def spy(lengths, order, bs, ml, mt=1 << 30):
+            groups = orig(lengths, order, bs, ml, mt)
+            if len(lengths) == len(train_x):
+                epochs_seen.append(frozenset(frozenset(idx) for idx in groups))
+            return groups
 
-        loop._batches = spy
+        loop._batch_groups = spy
         try:
             loop.train_head(_heads(d)["linear"], train_x, train_y, val_x, [0],
                             lambda pages, probs: 0.0, DEV, obj, epochs=3, seed=0,
                             batch_size=2, batch_order=mode)
         finally:
-            loop._batches = orig
+            loop._batch_groups = orig
         assert (len(set(epochs_seen)) > 1) is should_vary, mode
 
 
@@ -269,3 +269,25 @@ def test_singleton_long_page_receives_augmentation():
         hook.remove()
     # First call is the training forward; text columns (0..7) must be zeroed.
     assert not seen[0][:, :, :8].any() and seen[0][:, :, 8:].all()
+
+
+def test_lazy_cat_seq_matches_eager_training():
+    from trainers.loop import train_head
+    from trainers.recipes.table import _CatSeq
+    rng = np.random.default_rng(9)
+    pages = [{"tid": f"p{i}", "chars": np.ones(n)} for i, n in enumerate([5, 12, 3, 9])]
+    emb = [rng.standard_normal((len(p["chars"]), 8)).astype(np.float32) for p in pages]
+    z = {p["tid"]: rng.standard_normal((len(p["chars"]), 4)).astype(np.float32) for p in pages}
+    eager = [np.concatenate([e, z[p["tid"]]], 1) for p, e in zip(pages, emb)]
+    lazy = _CatSeq(pages, emb, z)
+    y = [(rng.random(len(p["chars"])) > 0.5).astype(np.float32) for p in pages]
+    heads = []
+    for xs in (eager, lazy):
+        torch.manual_seed(0)
+        h = _heads(12)["bigru"]
+        obj = Objective({"feats": "ABC", "text_drop": 0.2}, y, [p["chars"] for p in pages], DEV)
+        obj.n_feat = 4
+        train_head(h, xs, y, xs, pages, lambda p, pr: 0.0, DEV, obj, epochs=2, seed=0, batch_size=2)
+        heads.append(h.state_dict())
+    for k in heads[0]:
+        assert torch.equal(heads[0][k], heads[1][k]), k

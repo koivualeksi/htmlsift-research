@@ -305,6 +305,22 @@ def pool_table_pages(embedder, pages, dev):
 
 
 @torch.no_grad()
+def pool_table_pages_memmap(embedder, pages, dev, path):
+    """Pool pages into a float32 memmap at `path` and return per-page views."""
+    counts = [len(p["members"]) for p in pages]
+    mm = np.memmap(path, dtype=np.float32, mode="w+",
+                   shape=(max(sum(counts), 1), embedder.hidden_size))
+    out, off = [], 0
+    for p, n in zip(pages, counts):
+        if n:
+            mm[off:off + n] = pool_table_page(embedder, p, dev).float().cpu().numpy()
+        out.append(mm[off:off + n])
+        off += n
+    mm.flush()
+    return out
+
+
+@torch.no_grad()
 def infer_table_page(embedder, head, page, dev):
     """Table-model inference -> per-block probs (np.float32): pool the page's frozen
     table embeddings, concat any structural features, run the head. The no-encoder

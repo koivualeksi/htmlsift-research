@@ -2,9 +2,11 @@
 
 One directory per benchmark. Each holds three things.
 
-`custom/` is the exception: annotated extra training pages from a private dataset, no
-`upstream/`, never scored. It reproduces only with read access, and no published number
-depends on it.
+Four boards live under `vendors/`: `wmb/`, `wcxb/`, `daniel/`, and `neutral/`.
+`neutral/` is a private dataset (third-party page HTML is never vendored or
+redistributed here) and includes its optional `neutral-distill` train-only teacher
+distillation split (`distill/` on HF); it reproduces only with read access, and no
+published number depends on it.
 
 | | |
 |---|---|

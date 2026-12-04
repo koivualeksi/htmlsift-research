@@ -1,0 +1,17 @@
+# Distilled mini (fABC) on neutral: gold neutral pages plus the neutral-distill pages
+# (base teacher soft labels, extra_weight 0.5). Unweighted BCE (pos_weight 1.0) and
+# thresholded soft-label page_f1. Acquire the pages with
+# python -m vendors.neutral.adapter.distill.
+name: neutral-mini-distill
+recipe: table
+board: neutral
+feats: ABC
+extra: neutral-distill
+extra_weight: 0.5
+pos_weight: 1.0
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0
+keep: true
+export_test: true
+seeds: 3

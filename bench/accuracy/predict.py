@@ -25,6 +25,7 @@ from vendors.shared.arms import WINDOW
 from vendors.shared.benchmark import load_benchmark
 
 BOARDS = ["wmb", "wcxb", "daniel"]
+TRAINED_BOARDS = [*BOARDS, "neutral"]
 TARGETS = [*BOARDS, "wcxb-article"]                 # --ckpt mode: single-type boards too
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -76,8 +77,8 @@ def main():
 
     if args.model:
         parts = args.model.split("-", 1)
-        if len(parts) != 2 or parts[0] not in BOARDS:
-            raise SystemExit(f"model id must be <board>-<arm>, board in {BOARDS}: {args.model}")
+        if len(parts) != 2 or parts[0] not in TRAINED_BOARDS:
+            raise SystemExit(f"model id must be <board>-<arm>, board in {TRAINED_BOARDS}: {args.model}")
         trained_on, arm = parts
         mid = args.model + ("-int8" if args.table_int8 else "")   # cell identity; the ckpt still loads from arm
         boards = args.boards.split(",")

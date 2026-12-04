@@ -60,9 +60,9 @@ def test_single_type_board_builds_its_base_board():
 
 def test_boards_and_extra_come_from_the_configs(tmp_spec):
     p = tmp_spec("x", "name: {name}\nrecipe: table\nboard: wmb\n"
-                      "extra: custom\nsweep: {{extra_repeat: [0, 1]}}\n")
+                      "extra: neutral-distill\nsweep: {{extra_repeat: [0, 1]}}\n")
     _, boards, env = launch.train_env(p, False, "L1", GIT)
-    assert boards == "wmb" and env["EXTRA"] == "custom"
+    assert boards == "wmb" and env["EXTRA"] == "neutral-distill"
 
 
 def test_spec_outside_experiments_is_refused(tmp_path):

@@ -124,34 +124,51 @@ def train_encoder(encoder, head, train_pages, val_pages, score_val, dev, *,
             "history": history}
 
 
+def _batch_groups(lengths, order, batch_size, max_len, max_tokens=1 << 30):
+    """Group `order` into index batches obeying batch_size, max_len, and max_tokens."""
+    groups, i = [], 0
+    while i < len(order):
+        if lengths[order[i]] > max_len:
+            groups.append([order[i]])
+            i += 1
+            continue
+        idx = [order[i]]                              # always take at least one
+        max_t = lengths[order[i]]
+        i += 1
+        while (i < len(order) and len(idx) < batch_size
+               and lengths[order[i]] <= max_len
+               and (len(idx) + 1) * max(max_t, lengths[order[i]]) <= max_tokens):
+            max_t = max(max_t, lengths[order[i]])
+            idx.append(order[i])
+            i += 1
+        groups.append(idx)
+    return groups
+
+
+def _pack_batch(xs, idx, max_len):
+    """Pack one batch `idx` into (x[B,T,d], mask[B,T] True=pad), or None for a singleton."""
+    if len(idx) == 1 and len(xs[idx[0]]) > max_len:
+        return None
+    first = xs[idx[0]]
+    T = max(len(xs[k]) for k in idx)
+    x = np.zeros((len(idx), T, first.shape[1]), np.float32)
+    mask = np.ones((len(idx), T), bool)
+    for r, k in enumerate(idx):
+        xk = xs[k]
+        x[r, :len(xk)] = xk
+        mask[r, :len(xk)] = False
+    return x, mask
+
+
 def _batches(xs, order, batch_size, max_len, max_tokens=1 << 30):
     """Walk `order` (indices pre-sorted by length) into padded batches. Yields
     (idx, (x[B,T,d], mask[B,T] True=pad)); a page longer than max_len is its own
     batch as (idx, None) so the transformer's windowed path stays per-page. A batch
     caps at batch_size pages AND at max_tokens padded blocks (B*T) -- the token cap
     shrinks long-page batches so the transformer's O(B*T^2) attention can't OOM."""
-    i = 0
-    while i < len(order):
-        if len(xs[order[i]]) > max_len:
-            yield [order[i]], None
-            i += 1
-            continue
-        idx = [order[i]]                              # always take at least one
-        max_t = len(xs[order[i]])
-        i += 1
-        while (i < len(order) and len(idx) < batch_size
-               and len(xs[order[i]]) <= max_len
-               and (len(idx) + 1) * max(max_t, len(xs[order[i]])) <= max_tokens):
-            max_t = max(max_t, len(xs[order[i]]))
-            idx.append(order[i])
-            i += 1
-        T = max_t
-        x = np.zeros((len(idx), T, xs[idx[0]].shape[1]), np.float32)
-        mask = np.ones((len(idx), T), bool)
-        for r, k in enumerate(idx):
-            x[r, :len(xs[k])] = xs[k]
-            mask[r, :len(xs[k])] = False
-        yield idx, (x, mask)
+    lengths = getattr(xs, "lengths", None) or [len(x) for x in xs]
+    for idx in _batch_groups(lengths, order, batch_size, max_len, max_tokens):
+        yield idx, _pack_batch(xs, idx, max_len)
 
 
 def _forward(head, xs, idx, packed, dev):
@@ -192,9 +209,11 @@ def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objecti
     {best_val, best_epoch, history}, one history entry per scoring."""
     torch.manual_seed(seed)
     opt = torch.optim.AdamW(head.parameters(), lr=head_lr)
-    by_len = sorted(range(len(train_x)), key=lambda i: len(train_x[i]))
-    val_order = sorted(range(len(val_x)), key=lambda i: len(val_x[i]))
-    per_epoch = sum(1 for _ in _batches(train_x, by_len, batch_size, max_len, max_tokens))
+    lengths = getattr(train_x, "lengths", None) or [len(x) for x in train_x]
+    val_lengths = getattr(val_x, "lengths", None) or [len(x) for x in val_x]
+    by_len = sorted(range(len(train_x)), key=lengths.__getitem__)
+    val_order = sorted(range(len(val_x)), key=val_lengths.__getitem__)
+    per_epoch = len(_batch_groups(lengths, by_len, batch_size, max_len, max_tokens))
     if steps is not None:
         epochs = -(-steps // per_epoch)
     every = -(-epochs // 4) if steps is not None else 1
@@ -226,15 +245,16 @@ def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objecti
         if batch_order == "len":
             order = by_len
         elif batch_order == "jitter":
-            keys = [len(train_x[i]) * float(rng.uniform(0.7, 1.3)) for i in range(len(train_x))]
+            keys = [lengths[i] * float(rng.uniform(0.7, 1.3)) for i in range(len(train_x))]
             order = sorted(range(len(train_x)), key=keys.__getitem__)
         else:
             order = rng.permutation(len(train_x)).tolist()
-        batches = list(_batches(aug_x, order, batch_size, max_len, max_tokens))
+        batch_ids = _batch_groups(lengths, order, batch_size, max_len, max_tokens)
         if batch_order != "random":
-            rng.shuffle(batches)
+            rng.shuffle(batch_ids)
         total_loss = 0.0
-        for idx, packed in batches:
+        for idx in batch_ids:
+            packed = _pack_batch(aug_x, idx, max_len)
             opt.zero_grad()
             logits, mt = _forward(head, aug_x, idx, packed, dev)
             B, T = logits.shape
@@ -257,12 +277,13 @@ def train_head(head, train_x, train_y, val_x, val_pages, score_val, dev, objecti
         scored.eval()
         probs = [None] * len(val_x)
         with torch.no_grad():
-            for idx, packed in _batches(val_x, val_order, batch_size, max_len, max_tokens):
+            for idx in _batch_groups(val_lengths, val_order, batch_size, max_len, max_tokens):
+                packed = _pack_batch(val_x, idx, max_len)
                 p = torch.sigmoid(_forward(scored, val_x, idx, packed, dev)[0]).cpu().numpy()
                 for r, k in enumerate(idx):
-                    probs[k] = p[r][:len(val_x[k])]
+                    probs[k] = p[r][:val_lengths[k]]
         v = score_val(val_pages, probs)
-        history.append({"epoch": epoch, "val": v, "loss": total_loss / len(batches)})
+        history.append({"epoch": epoch, "val": v, "loss": total_loss / len(batch_ids)})
         if v > best["val"]:
             best = {"val": v, "epoch": epoch}
             best_state = {k: t.cpu().clone() for k, t in scored.state_dict().items()}

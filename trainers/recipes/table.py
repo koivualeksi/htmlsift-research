@@ -3,12 +3,15 @@ per block and train a head on it, no transformer layers, no window. emb fp32 or 
 (fake-quantised table). keep saves the head + config + this board's z-score stats as
 ckpt.pt; export_test reloads it through the keeper loader and scores val + test.
 
-extra: custom adds vendors/custom's pages to the train fold only, repeated extra_repeat
-times (0 is the same run without them).
+extra: neutral-distill adds teacher pseudo-labeled pages (vendors.neutral.adapter.distill)
+to the train fold only, repeated extra_repeat times (0 is the same run without them).
 
 init: start the head from a full-width table keeper instead of a random init, and use the
 z-score it carries (never refit), so its features mean what they meant when it trained.
 """
+import atexit
+import tempfile
+
 import numpy as np
 import torch
 from transformers import AutoTokenizer
@@ -16,7 +19,7 @@ from transformers import AutoTokenizer
 from htmlsift.core.features import apply_zscore
 from htmlsift.extractor import THRESHOLD
 from core.loader import build_infer, resolve_ckpt
-from core.model import build_head, build_table_embedder, pool_table_pages
+from core.model import build_head, build_table_embedder, pool_table_pages_memmap
 from core.training import zscore_stats
 from trainers.loop import train_head
 from trainers.objective import Objective
@@ -31,6 +34,7 @@ def name(cfg):
     return (f"{cfg['model']}-table" + ("-int8" if cfg["emb"] == "int8" else "")
             + (f"-h{cfg['hidden']}" if cfg["hidden"] != 256 else "")
             + (f"+{cfg['extra']}{cfg['extra_repeat']}" if cfg["extra"] else "")
+            + (f"-ew{cfg['extra_weight']:g}" if cfg.get("extra_weight", 1.0) != 1.0 else "")
             + f"-{cfg['head']}-f{cfg['feats'] or 'none'}"
             + (f"-len{cfg['len_cap']}f{cfg['len_floor']:g}"
                + ("" if cfg.get("len_side", "both") == "both" else cfg["len_side"])
@@ -54,9 +58,9 @@ def name(cfg):
 
 
 def _extra_src(cfg):
-    if cfg["extra"] == "custom":
-        from vendors.custom.adapter import extra
-        return extra
+    if cfg["extra"] == "neutral-distill":
+        from vendors.neutral.adapter import distill
+        return distill
     return None
 
 
@@ -78,17 +82,24 @@ def _pages(ctx, cfg):
 
 
 def _pooled(ctx, cfg, train_p, val_p, ext_p):
-    """Per-page pooled table embeddings (train, val, extra) for one model x emb."""
+    """Per-page pooled table embeddings (train, val, extra) for one model x emb, backed
+    by temp memmaps so large distillation corpora stay within 12 GiB host RAM."""
     def build():
         embedder = build_table_embedder(MODELS[cfg["model"]][0], int8=(cfg["emb"] == "int8"),
                                         device=ctx.dev)
-        out = tuple(pool_table_pages(embedder, p, ctx.dev) if p else []
-                    for p in (train_p, val_p, ext_p))
+        tmp = tempfile.TemporaryDirectory(prefix="htmlsift_pool_")
+        atexit.register(tmp.cleanup)
+        out = tuple(
+            pool_table_pages_memmap(embedder, p, ctx.dev, f"{tmp.name}/{tag}.f32") if p else []
+            for tag, p in (("train", train_p), ("val", val_p), ("ext", ext_p))
+        )
         del embedder
-        return out
+        if ctx.dev.type == "cuda":
+            torch.cuda.empty_cache()
+        return (*out, tmp)
 
     key = (cfg["board"], cfg["model"], cfg["extra"], cfg["emb"], cfg.get("plain"))
-    return cached(ctx, "pooled", key, build)
+    return cached(ctx, "pooled", key, build)[:3]
 
 
 def _init(cfg):
@@ -161,6 +172,24 @@ def _export_test(ctx, b, ck_path, result):
               f"test {result[f'test{sfx}_f1']:.4f} (n={result[f'test{sfx}_n']})", flush=True)
 
 
+class _CatSeq:
+    """Lazy [emb | feats] view per page so train_head packs batches without duplicating
+    all pooled embeddings in RAM."""
+
+    def __init__(self, pages, emb, z):
+        self.pages = pages
+        self.emb = emb
+        self.z = z
+        self.lengths = [len(p["chars"]) for p in pages]
+
+    def __len__(self):
+        return len(self.pages)
+
+    def __getitem__(self, i):
+        e = self.emb[i]
+        return np.concatenate([e, self.z[self.pages[i]["tid"]]], 1) if self.z is not None else e
+
+
 def run(cfg, ctx):
     b = bench(ctx, cfg)
     train_p, val_p, score_val, ext_p = _pages(ctx, cfg)
@@ -177,17 +206,16 @@ def run(cfg, ctx):
     print(f"[table {cfg['model']} {cfg['emb']} {cfg['head']} {cfg['feats'] or 'none'} "
           f"s{cfg['seed']}: {len(tp)} train pages]", flush=True)
 
-    def cat(pages, emb):
-        return [np.concatenate([e, z[p["tid"]]], 1) if z is not None else e
-                for p, e in zip(pages, emb)]
-    tx, vx = cat(tp, et), cat(val_p, eva)
+    tx, vx = _CatSeq(tp, et, z), _CatSeq(val_p, eva, z)
     torch.manual_seed(cfg["seed"])            # head init is part of the seed
     head = build_head(cfg["head"], d_in=tx[0].shape[1], hidden=cfg["hidden"]).to(ctx.dev)
     if cfg.get("init") is not None:
         head.load_state_dict(_init(cfg)["head_state"])
+    ew = cfg.get("extra_weight", 1.0)
+    pw = ([1.0] * len(idx) + [float(ew)] * (len(tp) - len(idx))) if ew != 1.0 else None
     s = train_head(head, tx, yt, vx, val_p, score_val, ctx.dev,
                    Objective(cfg, yt, [p["chars"] for p in tp], ctx.dev,
-                             [p["box"] for p in tp]),
+                             [p["box"] for p in tp], page_weights=pw),
                    epochs=cfg["epochs"], seed=cfg["seed"], batch_size=cfg["batch_size"],
                    head_lr=cfg["head_lr"], ema=cfg.get("ema", 0.0),
                    ema_warmup=cfg.get("ema_warmup", False),

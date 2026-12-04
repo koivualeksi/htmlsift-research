@@ -106,3 +106,29 @@ def test_subsets_score_beside_the_fold(data):
     s = score_subsets(b, probs, "test", 0.5)
     assert set(s) == {"domain_disjoint"} and s["domain_disjoint"]["n"] == 20
     assert score_subsets(b, {"test-0000": [0.9]}, "test", 0.5) == {}
+
+
+def test_non_article_carves_proportional_val(tmp_path, monkeypatch):
+    rows = []
+    # 60 single-page product domains -> val_target = max(14, 60 // 6) = 14 (not VAL_PAGES=200)
+    for d in range(60):
+        rows.append({"track_id": f"prod-{d:03d}", "split": "dev", "page_type": "product",
+                     "url": f"https://prod{d}.com/p", "html": f"<p>p {d}</p>",
+                     "main_content": f"p {d}"})
+    # 120 single-page forum domains -> val_target = max(14, 120 // 6) = 20
+    for d in range(120):
+        rows.append({"track_id": f"forum-{d:03d}", "split": "dev", "page_type": "forum",
+                     "url": f"https://forum{d}.com/t", "html": f"<p>f {d}</p>",
+                     "main_content": f"f {d}"})
+    _write(tmp_path / "wcxb.jsonl", rows)
+    _write(tmp_path / "labels.jsonl", [{"track_id": r["track_id"], "labels": [1]} for r in rows])
+    _write(tmp_path / "blocks.jsonl", [{"track_id": r["track_id"], "blocks": ["b"]} for r in rows])
+    monkeypatch.setattr(wb, "DATA", tmp_path)
+
+    prod = wb.WCXBBenchmark("product")
+    assert len(prod._fold_rows("val")) == 14
+    assert len(prod._fold_rows("train")) == 46
+
+    forum = wb.WCXBBenchmark("forum")
+    assert len(forum._fold_rows("val")) == 20
+    assert len(forum._fold_rows("train")) == 100

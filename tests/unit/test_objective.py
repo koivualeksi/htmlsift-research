@@ -220,3 +220,44 @@ def test_explicit_pos_weight_overrides_class_balance():
     y = torch.tensor([[1.0, 0.0, 0.0, 0.0]])
     want = F.binary_cross_entropy_with_logits(logits, y, reduction="mean")
     assert torch.allclose(obj.loss(logits, y, torch.ones_like(logits), [0]), want)
+
+
+def test_soft_targets_keep_smooth_weight_active_and_page_weights_scale():
+    train_y = [np.array([0.9, 0.8, 0.1], np.float32), np.array([0.2, 0.8], np.float32)]
+    obj = Objective({"smooth_weight": 1.0, "page_f1": 2.0, "pos_weight": 1.0},
+                    train_y, [np.ones(3), np.ones(2)], DEV, page_weights=[1.0, 0.5])
+    assert np.allclose(obj.w[0], [1.0, 1.0, 1.0])
+    assert np.allclose(obj.w[1], [0.5, 0.5])
+    logits = torch.tensor([[2.0, 0.0, -2.0], [-1.0, 1.0, 0.0]])
+    y = torch.tensor([[0.9, 0.8, 0.1], [0.2, 0.8, 0.0]])
+    valid = torch.tensor([[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]])
+    loss = obj.loss(logits, y, valid, [0, 1])
+    assert torch.isfinite(loss) and float(loss) > 0
+
+
+def test_page_f1_hard_labels_unchanged_and_soft_all_neg_hits_empty_branch():
+    # Hard 0/1 labels are invariant to binarizing y at THRESHOLD.
+    l3 = float(np.log(3))
+    hard_y = [np.array([1.0, 0.0, 1.0], np.float32), np.zeros(2, np.float32)]
+    chars = [np.array([100.0, 300.0, 50.0]), np.array([300.0, 100.0])]
+    logits = torch.tensor([[l3, -l3, 0.0], [0.0, -l3, 0.0]])
+    valid = torch.tensor([[1.0, 1.0, 1.0], [1.0, 1.0, 0.0]])
+    term = _extra_term({"page_f1": 2.0}, hard_y, None, logits, valid, chars)
+    want_hard = (1 - 2 * 100.0 / (175.0 + 150.0 + 1)) + (1 - 100.0 / (175.0 + 100.0))
+    assert np.isclose(term, want_hard, rtol=1e-6)
+
+    # Soft labels all <= 0.5 must hit the empty-page branch 100 / (sel + 100), not treat
+    # low-probability boilerplate mass as gold content.
+    soft_y = [np.array([0.4, 0.2, 0.1], np.float32)]
+    soft_chars = [np.array([100.0, 300.0, 100.0])]
+    soft_logits = torch.tensor([[0.0, 0.0, 0.0]])  # p=0.5 -> sel = 250.0
+    soft_valid = torch.ones(1, 3)
+    y_t = torch.from_numpy(soft_y[0])[None]
+    arm = Objective({"page_f1": 2.0, "pos_weight": 1.0}, soft_y, soft_chars, DEV)
+    base = Objective({"pos_weight": 1.0}, soft_y, soft_chars, DEV)
+    soft_term = float(arm.loss(soft_logits, y_t, soft_valid, [0])
+                      - base.loss(soft_logits, y_t, soft_valid, [0]))
+    want_empty = 2.0 * (1.0 - 100.0 / (250.0 + 100.0))
+    assert np.isclose(soft_term, want_empty, rtol=1e-6)
+
+

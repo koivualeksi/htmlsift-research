@@ -118,7 +118,7 @@ def train_env(path, smoke, launch, git):
            "LAUNCH": launch, "GIT_SHA": git[0], "GIT_DIRTY": "1" if git[1] else "0"}
     extras = {c["extra"] for c in configs if c.get("extra")}
     if extras:
-        (env["EXTRA"],) = extras                 # one extra source exists: custom
+        (env["EXTRA"],) = extras                 # one extra source exists: neutral-distill
     if any(c.get("init") for c in configs):      # the keeper a run starts from
         env["HF_MODELS_REPO"] = env_or_die("HF_MODELS_REPO")
     name = f"{s.name}-{launch}" + ("-smoke" if smoke else "")

@@ -1,0 +1,13 @@
+# neutral base teacher (311m-10-fABC) adapted on the same product rungs as
+# wcxb-product-ladder-neutral-mini, scored on all product test pages. Zero-shot is rung 0.
+# steps is fixed across rungs so each trains the same compute: 600 steps is a few epochs of this small pool.
+# One seed: indicative, not a claim.
+name: wcxb-product-ladder-neutral-base
+recipe: finetune
+board: wcxb-product
+feats: ABC
+init: neutral_v2/ckpt/311m-10-fABC_s0.pt
+steps: 600
+seeds: 1
+sweep:
+  train_limit: [25, 50, 75]
