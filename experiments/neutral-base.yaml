@@ -1,0 +1,10 @@
+# Teacher (311m-10-fABC) from scratch on neutral.
+name: neutral-base
+recipe: finetune
+board: neutral
+feats: ABC
+init: null
+epochs: 5
+keep: true
+export_test: true
+seeds: 1
