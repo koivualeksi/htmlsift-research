@@ -1,0 +1,13 @@
+# neutral base teacher (311m-10-fABC) adapted on the same article rungs as
+# wcxb-article-ladder-neutral-mini, scored on all article test pages. Zero-shot is rung 0.
+# steps is fixed across rungs so each trains the same compute: 2300 steps is 4 epochs of the full 513-page pool, as wcxb-article-ladder-base.
+# One seed: indicative, not a claim.
+name: wcxb-article-ladder-neutral-base
+recipe: finetune
+board: wcxb-article
+feats: ABC
+init: neutral_v2/ckpt/311m-10-fABC_s0.pt
+steps: 2300
+seeds: 1
+sweep:
+  train_limit: [25, 50, 100, 200, 400, null]

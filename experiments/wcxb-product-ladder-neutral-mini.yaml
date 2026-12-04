@@ -1,0 +1,16 @@
+# neutral mini (distilled s0, full-width) adapted on nested subsets of
+# WCXB product dev pages, scored on all product test pages. Starts from the keeper's head and its
+# neutral z-score, so the zero-shot score is rung 0 (predict.py on wcxb, by type).
+# steps matches wcxb-article-ladder, so every rung trains the same number of steps.
+name: wcxb-product-ladder-neutral-mini
+recipe: table
+board: wcxb-product
+init: neutral/ckpt/311m-table+neutral_distill1-ew0.5-bigru-fABC-pw1-nb1-pf4-ema0.999_s0.pt
+pos_weight: 1.0
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0
+steps: 3300
+seeds: 1
+sweep:
+  train_limit: [25, 50, 75]

@@ -1,0 +1,11 @@
+# neutral base teacher (311m-10-fABC) adapted on the same WMB rungs as
+# wmb-ladder-neutral-mini. Zero-shot is rung 0. One seed: indicative, not a claim.
+name: wmb-ladder-neutral-base
+recipe: finetune
+board: wmb
+feats: ABC
+init: neutral_v2/ckpt/311m-10-fABC_s0.pt
+steps: 1000
+seeds: 1
+sweep:
+  train_limit: [25, 50, 100, 250, 500]
