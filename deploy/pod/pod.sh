@@ -139,12 +139,9 @@ assert bad == 0, f"{bad} pages diverge -- Linux build inconsistent, do NOT run t
 PY
 ;; esac
 
-# Custom pages: acquire at the pinned revision, then the render-match gate. The gate
-# drops (and counts) any page this render disagrees with; it raises on a libxml2 that
-# differs from the one the pages were labelled under.
-if [ "${EXTRA:-}" = custom ]; then
-    timeout "$MAX_RUNTIME" "$PYBIN" -m vendors.custom.adapter.acquire
-    timeout "$MAX_RUNTIME" "$PYBIN" -m vendors.custom.adapter.blocks
+# Distilled pages: teacher pseudo-labeled train-only pages for neutral.
+if [ "${EXTRA:-}" = neutral-distill ]; then
+    timeout "$MAX_RUNTIME" "$PYBIN" -m vendors.neutral.adapter.distill
 fi
 
 # The run. ENTRY is `-m trainers.train experiments/<name>.yaml [--smoke]` or a bench harness
