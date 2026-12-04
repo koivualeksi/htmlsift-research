@@ -139,14 +139,18 @@ def cmd_base(push):
 
     torch.save({"encoder": ck["encoder"], "head_state": ck["head_state"]}, out / "weights.pt")
     _write_tokenizer(ck["model"], out)
-    _write_json(out / "manifest.json", {
+    manifest = {
         "mode": "base",
         "feats": ck.get("feats"),                     # None for the text-only encoder
         "hidden": ck.get("hidden", 256),              # BiGRU head hidden
         "window": WINDOW,
         "cap": ck.get("cap", 0),
         "source": _provenance(keeper_ref),
-    })
+    }
+    if ck.get("zscore") is not None:
+        _idx, mean, std = ck["zscore"]
+        manifest["zscore"] = {"mean": [float(x) for x in mean], "std": [float(x) for x in std]}
+    _write_json(out / "manifest.json", manifest)
 
     # self-check: the saved config.json must re-read to the trained depth, and the runtime
     # arch must strict-load the keeper's weights (catches a bad bake -- e.g. layer_types drift).

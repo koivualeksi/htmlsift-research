@@ -41,7 +41,7 @@ SPLITS = DATA / "splits.json"
 BLOCKS = DATA / "blocks.jsonl"
 EVAL = DATA / "eval"
 
-POP = {"test": "test545", "val": "val732"}
+POP = {"test": "test545", "val": "val732", "all": "all7809"}
 
 # Oracle DOM ceiling, ROUGE-5 F1 vs convert_main_content, frozen from this repo's
 # own run with the package's line pruner (htmlsift 7e3d05a, 2026-11-25). The oracle
@@ -55,7 +55,10 @@ calc_rouge_n_score = load(WMB / "upstream" / "rouge_utils.py", "wmb_rouge").calc
 
 def fold_ids(fold: str) -> set[str]:
     with open(SPLITS, encoding="utf-8") as f:
-        return {tid for tid, v in json.load(f).items() if v["fold"] == fold}
+        splits = json.load(f)
+    if fold == "all":
+        return set(splits)
+    return {tid for tid, v in splits.items() if v["fold"] == fold}
 
 
 def load_pages(ids: set[str]) -> dict:
@@ -137,7 +140,7 @@ def score_predictions(preds: dict, pages: dict, tag: str, out_path: Path) -> dic
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--fold", choices=["test", "val"], default="test")
+    ap.add_argument("--fold", choices=["test", "val", "all"], default="test")
     ap.add_argument("--probs", type=str, default=None,
                     help="{track_id, probs} jsonl from the model module "
                          "(oracle mode when omitted)")
@@ -154,8 +157,10 @@ def main():
 
     if args.fold == "test":
         assert len(ids) == 545, f"test fold {len(ids)} != 545"
-    else:
+    elif args.fold == "val":
         assert len(ids) == 732, f"val fold {len(ids)} != 732"
+    else:
+        assert len(ids) == 7809, f"all fold {len(ids)} != 7809"
 
     if args.probs:
         probs_path = Path(args.probs)
@@ -193,7 +198,7 @@ def main():
                                 EVAL / f"oracle_rouge_{args.fold}.jsonl")
 
     f1 = summary["cmc"]["f1"]
-    frozen = CEILING[args.fold]
+    frozen = CEILING.get(args.fold)
     if frozen is None:
         print(f"oracle {POP[args.fold]} ceiling F1 {f1:.6f} "
               f"(not yet frozen; pin in CEILING)")

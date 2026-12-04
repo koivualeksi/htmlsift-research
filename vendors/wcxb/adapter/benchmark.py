@@ -79,9 +79,10 @@ class WCXBBenchmark:
                 by_dom.setdefault(self._meta[t][1], []).append(t)
             doms = sorted(by_dom)
             random.Random(SEED).shuffle(doms)
+            val_target = VAL_PAGES if self.page_type == "article" else max(14, len(pool) // 6)
             val = set()
             for d in doms:
-                if len(val) >= VAL_PAGES:
+                if len(val) >= val_target:
                     break
                 val.update(by_dom[d])
             self._carve = {"train": set(pool) - val, "val": val}

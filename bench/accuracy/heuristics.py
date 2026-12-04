@@ -71,9 +71,12 @@ def _env():
     return [f"CPU: {platform.processor() or 'unknown'}.", f"Pins: {pins}.", ""]
 
 
-def _keeper(bundle):
+def _manifest(bundle):
+    return json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+
+
+def _keeper(manifest):
     """The keeper a bundle was baked from, as its manifest records it."""
-    manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
     return Path(manifest["source"]["keeper"]).stem
 
 
@@ -90,10 +93,11 @@ def main():
     ap.add_argument("--board", required=True, choices=["wcxb", "wcxb-article", "daniel"])
     ap.add_argument("--fold", default="test", choices=["test", "val"])
     ap.add_argument("--bundle", type=Path, action="append", required=True,
-                    help="mini bundle directory; repeat for one row each")
+                    help="bundle directory (mini or base); repeat for one row each")
     ap.add_argument("--extractors", default=",".join(ex.EXTRACTORS))
     ap.add_argument("--limit", type=int, default=None, help="cap pages (smoke)")
     ap.add_argument("--threads", type=int, default=None)
+    ap.add_argument("--device", default=None, help="torch device for base bundles")
     args = ap.parse_args()
     if args.board == "daniel" and args.fold != "test":
         raise SystemExit("DAnIEL is eval-only: fold must be test")
@@ -113,10 +117,13 @@ def main():
 
     rows = []
     for bundle in args.bundle:
-        extractor = Extractor(bundle_dir=bundle, threads=args.threads)
+        manifest = _manifest(bundle)
+        mode = manifest.get("mode", "mini")
+        kw = {"device": args.device} if mode == "base" else {}
+        extractor = Extractor(mode=mode, bundle_dir=bundle, threads=args.threads, **kw)
         out = {t: (extractor.extract(pages[t]["html"], output="text"), "text") for t in scorable}
         empty = sum(not text for text, _ in out.values())
-        rows.append((f"htmlsift {_keeper(bundle)}", *scores(out), {"empty": empty, "raised": 0}))
+        rows.append((f"htmlsift {_keeper(manifest)}", *scores(out), {"empty": empty, "raised": 0}))
     for name in args.extractors.split(","):
         out, notes = ex.run(name, pages, warmup=0, text=True)   # native text where a tool has it
         cov = set(out) & scorable
