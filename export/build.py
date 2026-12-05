@@ -1,8 +1,9 @@
-"""Build the mini artifact's two ONNX graphs from a trained keeper (torch-side, one-time).
+"""Build the mini artifact's ONNX graphs from a trained keeper (torch-side, one-time).
 
 build_table_int8 hand-builds the int8-stored token-embedding graph (ORT's quantizers skip
 the Gather an embedding is); build_table_lowrank the r-wide one of a low-rank keeper (proj);
-build_head_onnx exports the trained BiGRU head. Both return the
+build_head_split exports the trained BiGRU head as its two stateful directions
+(build_head_onnx, the single graph of older bundles, stays for their gate). Each returns the
 torch reference object (int8-dequantized embedder / the head) so export/gate.py can check the
 built graph reproduces torch bit-for-bit before anything ships. Not a runtime import -- the
 production repo runs export/infer.py, never this.
@@ -74,13 +75,63 @@ def build_table_lowrank(emb, proj, out):
     return lowrank_embedder(emb, proj)
 
 
-def build_head_onnx(ck, d_in, out):
-    """The trained BiGRU head as ONNX (pooled+features [1, n, d_in] -> logits [1, n]).
-    eval() so dropout is identity; the head's mask arg defaults None (per-page inference).
-    Returns the torch head (the self-gate's reference)."""
+class _DirectionHead(torch.nn.Module):
+    """One direction of a BiGRUHead with its half of the output Linear: (x [1, c, d_in],
+    h_in [1, 1, H]) -> (logits [1, c], h_out). The reverse direction is the forward GRU over
+    the flipped chunk, flipped back; its h_out is the state at the chunk's first block, the
+    h_in of the chunk to its left."""
+
+    def __init__(self, gru, out, reverse):
+        super().__init__()
+        self.gru, self.out, self.reverse = gru, out, reverse
+
+    def forward(self, x, h_in):
+        if self.reverse:
+            x = x.flip(1)
+        y, h = self.gru(x, h_in)
+        if self.reverse:
+            y = y.flip(1)
+        return self.out(y).squeeze(-1), h
+
+
+def split_head(head):
+    """BiGRUHead -> (fwd, bwd) _DirectionHeads whose logits sum to the head's:
+    out([h_f; h_b]) = W_f h_f + W_b h_b + b. The directions never read each other's state,
+    so each one chunks exactly by carrying its state; the bias rides bwd only."""
+    hid, sd = head.gru.hidden_size, head.gru.state_dict()
+    parts = []
+    for sfx, cols, reverse in (("", slice(0, hid), False), ("_reverse", slice(hid, 2 * hid), True)):
+        gru = torch.nn.GRU(head.gru.input_size, hid, batch_first=True)
+        gru.load_state_dict({k: sd[k + sfx] for k in
+                             ("weight_ih_l0", "weight_hh_l0", "bias_ih_l0", "bias_hh_l0")})
+        out = torch.nn.Linear(hid, 1, bias=reverse)
+        with torch.no_grad():
+            out.weight.copy_(head.out.weight[:, cols])
+            if reverse:
+                out.bias.copy_(head.out.bias)
+        parts.append(_DirectionHead(gru, out, reverse).eval())
+    return tuple(parts)
+
+
+def _load_head(ck, d_in):
+    """The keeper's trained BiGRU head, eval() so dropout is identity; the head's mask arg
+    defaults None (per-page inference)."""
     head = build_head("bigru", d_in=d_in, hidden=ck.get("hidden", 256))
     head.load_state_dict(ck["head_state"])
-    head.eval()
+    return head.eval()
+
+
+def _save_ir(out):
+    m = onnx.load(str(out))
+    m.ir_version = IR_VERSION
+    onnx.save(m, str(out))
+
+
+def build_head_onnx(ck, d_in, out):
+    """The trained BiGRU head as one ONNX graph (pooled+features [1, n, d_in] -> logits
+    [1, n]), the head of bundles before the split. Returns the torch head (the self-gate's
+    reference)."""
+    head = _load_head(ck, d_in)
 
     class Wrap(torch.nn.Module):
         def __init__(self, h):
@@ -96,24 +147,39 @@ def build_head_onnx(ck, d_in, out):
                       input_names=["x"], output_names=["logits"],
                       dynamic_axes={"x": {1: "n"}, "logits": {1: "n"}},
                       opset_version=17, dynamo=False)
-    m = onnx.load(str(out))
-    m.ir_version = IR_VERSION
-    onnx.save(m, str(out))
+    _save_ir(out)
+    return head
+
+
+def build_head_split(ck, d_in, fwd_out, bwd_out):
+    """The trained BiGRU head as two stateful one-direction graphs, (x [1, c, d_in], h_in
+    [1, 1, H]) -> (logits [1, c], h_out), whose logits sum to the head's: the runtime sweeps
+    chunks of the page through each (export/infer.py), so peak memory follows the chunk,
+    not the page. Returns the torch BiGRUHead (the self-gate's reference)."""
+    head = _load_head(ck, d_in)
+    hid = head.gru.hidden_size
+    for part, out in zip(split_head(copy.deepcopy(head)), (fwd_out, bwd_out)):
+        torch.onnx.export(part, (torch.zeros(1, 64, d_in), torch.zeros(1, 1, hid)), str(out),
+                          input_names=["x", "h_in"], output_names=["logits", "h_out"],
+                          dynamic_axes={"x": {1: "c"}, "logits": {1: "c"}},
+                          opset_version=17, dynamo=False)
+        _save_ir(out)
     return head
 
 
 def build_mini(ck, out_dir):
-    """Build both mini graphs under out_dir from keeper ck; return (table_p, head_p, emb,
-    head, d_in). d_in = table width + feature width -- the width the head was trained with
-    (r for a low-rank keeper), derived here so release.py and the parity test never re-derive it."""
+    """Build the mini graphs under out_dir from keeper ck; return (table_p, (fwd_p, bwd_p),
+    emb, head, d_in): the table and the split head pair. d_in = table width + feature width
+    -- the width the head was trained with (r for a low-rank keeper), derived here so
+    release.py and the parity test never re-derive it."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    table_p, head_p = mini_paths(out_dir)
+    table_p, _, fwd_p, bwd_p = mini_paths(out_dir)
     emb = build_table_embedder(ck["model"], int8=False)
     if ck.get("proj") is not None:
         emb = build_table_lowrank(emb, ck["proj"], table_p)
     else:
         build_table_int8(emb, table_p)
     d_in = emb.hidden_size + feature_dim(ck.get("feats"))
-    head = build_head_onnx(ck, d_in, head_p)
-    return table_p, head_p, emb, head, d_in
+    head = build_head_split(ck, d_in, fwd_p, bwd_p)
+    return table_p, (fwd_p, bwd_p), emb, head, d_in
