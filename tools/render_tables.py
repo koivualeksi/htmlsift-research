@@ -352,6 +352,65 @@ OBJECTIVE_EXPERIMENTS = {
 }
 
 
+NEUTRAL_LADDER_BOARDS = (
+    "wmb", "wcxb-article", "wcxb-collection", "wcxb-documentation",
+    "wcxb-forum", "wcxb-listing", "wcxb-product", "wcxb-service",
+)
+NEUTRAL_LADDER_EXPERIMENTS = {
+    f"{b}-ladder-neutral-{m}" for b in NEUTRAL_LADDER_BOARDS for m in ("mini", "base")
+}
+# Zero-shot baselines for the neutral-v2 models (rung 0):
+#   mini: neutral_v2_bal_s0_r128 (int8 ONNX bundle)
+#   base: neutral_v2/ckpt/311m-10-fABC_s0.pt (logs/base-zeroshot-eval/base_eval_results.json)
+NEUTRAL_ZERO_SHOT = {
+    ("wmb", "mini"): 0.8875,
+    ("wmb", "base"): 0.8915,
+    ("wcxb-article", "mini"): 0.9280,
+    ("wcxb-article", "base"): 0.9293,
+    ("wcxb-collection", "mini"): 0.6617,
+    ("wcxb-collection", "base"): 0.7303,
+    ("wcxb-documentation", "mini"): 0.9393,
+    ("wcxb-documentation", "base"): 0.9590,
+    ("wcxb-forum", "mini"): 0.8200,
+    ("wcxb-forum", "base"): 0.8057,
+    ("wcxb-listing", "mini"): 0.7505,
+    ("wcxb-listing", "base"): 0.7814,
+    ("wcxb-product", "mini"): 0.8231,
+    ("wcxb-product", "base"): 0.8149,
+    ("wcxb-service", "mini"): 0.8168,
+    ("wcxb-service", "base"): 0.8133,
+}
+
+
+def render_neutral_ladders(selected, caption):
+    """Combined adaptation ladder table across WMB and all 7 WCXB page types."""
+    by_cell = defaultdict(list)
+    for r in selected:
+        cfg = r["config"]
+        mode = "mini" if cfg.get("recipe") == "table" else "base"
+        limit = cfg.get("train_limit")
+        key = "full" if limit is None else str(limit)
+        by_cell[(cfg["board"], mode, key)].append(r)
+
+    rungs = ("0", "25", "50", "75", "100", "200", "250", "400", "500", "full")
+    head = ["board", "model"] + list(rungs)
+    out = [caption, "", "Regenerate: `python tools/render_tables.py`", "",
+           "| " + " | ".join(head) + " |",
+           "|" + "|".join(["---"] * len(head)) + "|"]
+
+    for board in NEUTRAL_LADDER_BOARDS:
+        for mode, label, metric in (("mini", "mini (int8)", "test_int8_f1"),
+                                    ("base", "base", "test_f1")):
+            row = [board, label, f"{NEUTRAL_ZERO_SHOT[(board, mode)]:.4f}"]
+            for rung in rungs[1:]:
+                rs = by_cell.get((board, mode, rung), [])
+                vals = [r["result"][metric] for r in rs if metric in r["result"]]
+                row.append(cell(vals) if vals else "—")
+            out.append("| " + " | ".join(row) + " |")
+    out.append("")
+    return "\n".join(out)
+
+
 def from_experiment(name, also=None):
     return lambda run: run["experiment"] == name or (also is not None and also(run))
 
@@ -412,17 +471,28 @@ TABLES = [
      "test, so a row under three seeds is a screen, not a result. None is an option the run "
      "predates, so it ran at the default (off).",
      lambda run: run["experiment"] in OBJECTIVE_EXPERIMENTS, render_runs),
+    ("results/neutral-ladders.md",
+     "Neutral-v2 adaptation ladders -- test F1 at threshold 0.5 across WMB (ROUGE-5, n=544) "
+     "and all 7 WCXB page types (word-F1, n=511). Rung 0 is zero-shot "
+     "(`neutral_v2_bal_s0_r128` for mini int8, `neutral_v2/ckpt/311m-10-fABC_s0.pt` for base). "
+     "One seed per rung: indicative, not a claim.",
+     lambda run: run["experiment"] in NEUTRAL_LADDER_EXPERIMENTS, render_neutral_ladders),
 ]
 
 
-def main():
+def main(argv=None):
+    import sys
+    only = set(argv if argv is not None else sys.argv[1:])
     load_dotenv()
     loaded = sorted((record(f) for f in runs.fetch("curves.jsonl")), key=lambda x: x[0])
     for out, caption, selects, renderer in TABLES:
+        if only and out not in only:
+            continue
         chosen = [(run, rec) for _, run, rec in loaded if selects(run)]
         if not chosen:
             raise SystemExit(f"{out}: no runs selected")
-        text = (render_runs([run for run, _ in chosen], caption) if renderer is render_runs
+        text = (renderer([run for run, _ in chosen], caption)
+                if renderer in (render_runs, render_neutral_ladders)
                 else renderer([rec for _, rec in chosen], caption))
         (ROOT / out).write_text(text + "\n", encoding="utf-8")
         print(f"wrote {out} ({len(chosen)} runs)")
