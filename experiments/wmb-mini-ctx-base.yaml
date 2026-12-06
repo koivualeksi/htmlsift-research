@@ -1,0 +1,9 @@
+# Page-context screen, control arm: the shipped objective (ema 0.999 + smooth_weight 1 +
+# page_f1 4) on features ABC, rerun alongside the four context arms so they share code,
+# launch and card type. Compare wmb-mini-ctx-* against this, not against older runs.
+name: wmb-mini-ctx-base
+recipe: table
+board: wmb
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0

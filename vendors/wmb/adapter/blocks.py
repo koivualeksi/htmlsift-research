@@ -16,15 +16,16 @@ blocks without markdown markers, for the table recipe's plain arm.
 
 --feats <groups> also gathers the structural features (htmlsift.core.features) on the same
 render and writes them to data/feats.jsonl ({track_id, feats [n_blocks, K]}),
-parallel to blocks.jsonl. Omit it and no feature pass runs. Groups D (hint_features) and
-E (container_features) are research screens, not in the package: their columns follow the
-package's, D before E.
+parallel to blocks.jsonl. Omit it and no feature pass runs. Groups D (hint_features), E
+(container_features) and F (repetition_features) are research screens, not in the package:
+their columns follow the package's, in that order.
 
     python vendors/wmb/adapter/blocks.py [--feats ABC]
 """
 import argparse
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -198,6 +199,48 @@ def container_features(lines, line_src):
     return out
 
 
+def repetition_features(lines, line_src):
+    """Group F [n_blocks, 4]: (rep_sig_log, rep_sig_frac, rep_run_log, rep_text_log), rows
+    filtered like collect_features. A row's signature is its source elements' (tag, class)
+    paths to the root, digits dropped from classes so numbered template items match. Counts
+    exclude the row itself: rows sharing its signature (log, and as a fraction of the other
+    rows), the consecutive run of that signature it sits in, and rows with its exact text.
+    A row without sources has no signature and counts 0 there."""
+    memo = {}
+
+    def path(e):
+        stack = []
+        while e is not None and isinstance(e.tag, str) and e not in memo:
+            stack.append(e)
+            e = e.getparent()
+        h = memo.get(e, 0)
+        for nd in reversed(stack):
+            cls = " ".join(sorted(re.sub(r"\d+", "", nd.get("class") or "").lower().split()))
+            h = hash((h, nd.tag, cls))
+            memo[nd] = h
+        return h
+
+    rows = [(" ".join(ln.lower().split()), src)
+            for ln, src in zip(lines, line_src, strict=True) if ln.strip()]
+    sigs = [tuple(sorted(path(e) for e in src)) if src else None for _, src in rows]
+    n_sig = Counter(s for s in sigs if s is not None)
+    n_text = Counter(t for t, _ in rows)
+    run = [0] * len(rows)
+    i = 0
+    while i < len(rows):
+        j = i
+        while j + 1 < len(rows) and sigs[i] is not None and sigs[j + 1] == sigs[i]:
+            j += 1
+        run[i:j + 1] = [j - i] * (j - i + 1)
+        i = j + 1
+    out = np.zeros((len(rows), 4), dtype=np.float32)
+    for i, ((text, _), s) in enumerate(zip(rows, sigs)):
+        same = n_sig[s] - 1 if s is not None else 0
+        out[i] = (math.log1p(same), same / max(1, len(rows) - 1), math.log1p(run[i]),
+                  math.log1p(n_text[text] - 1))
+    return out
+
+
 def label_page(html, feats=None):
     """Raw page HTML -> (blocks, labels, box, plain) with exact DOM provenance. No
     fallback.
@@ -231,6 +274,8 @@ def label_page(html, feats=None):
         fa = np.hstack([fa, hint_features(lines, line_src)])
     if "E" in feats:
         fa = np.hstack([fa, container_features(lines, line_src)])
+    if "F" in feats:
+        fa = np.hstack([fa, repetition_features(lines, line_src)])
     assert fa.shape[0] == len(blocks), (fa.shape[0], len(blocks))
     return blocks, labels, box, plain, fa
 

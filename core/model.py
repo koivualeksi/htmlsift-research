@@ -80,6 +80,71 @@ class BiGRUHead(nn.Module):
         return self.out(self.drop(h)).squeeze(-1)
 
 
+class _PageMixHead(BiGRUHead):
+    """BiGRUHead with a page-level residual `mix(h, mask)` between the GRU and the output
+    layer. mix ends in a zero-initialised projection, so at init the head is a BiGRU."""
+
+    def forward(self, x, mask=None):
+        if mask is None:
+            h, _ = self.gru(x)
+        else:
+            lengths = (~mask).sum(1).cpu()
+            packed = nn.utils.rnn.pack_padded_sequence(
+                x, lengths, batch_first=True, enforce_sorted=False)
+            h, _ = nn.utils.rnn.pad_packed_sequence(
+                self.gru(packed)[0], batch_first=True, total_length=x.shape[1])
+        return self.out(self.drop(self.mix(h, mask))).squeeze(-1)
+
+
+class BiGRUFiLMHead(_PageMixHead):
+    """Page vector [mean; max] over the GRU states scales and shifts every block's state
+    (FiLM): h * (1 + gamma(g)) + beta(g)."""
+
+    def __init__(self, d_in, hidden=256, dropout=0.2):
+        super().__init__(d_in, hidden=hidden, dropout=dropout)
+        d = 2 * hidden
+        self.gamma = nn.Linear(2 * d, d)
+        self.beta = nn.Linear(2 * d, d)
+        for lin in (self.gamma, self.beta):
+            nn.init.zeros_(lin.weight)
+            nn.init.zeros_(lin.bias)
+
+    def mix(self, h, mask):
+        if mask is None:
+            g = torch.cat([h.mean(1), h.amax(1)], -1)
+        else:
+            keep = (~mask).unsqueeze(-1)
+            mean = (h * keep).sum(1) / keep.sum(1).clamp(min=1)
+            g = torch.cat([mean, h.masked_fill(~keep, float("-inf")).amax(1)], -1)
+        return h * (1 + self.gamma(g)).unsqueeze(1) + self.beta(g).unsqueeze(1)
+
+
+class BiGRUKSlotHead(_PageMixHead):
+    """K learned slots gather the page from the GRU states (softmax over blocks), then each
+    block reads the slots back (softmax over slots), added as a residual."""
+
+    def __init__(self, d_in, hidden=256, dropout=0.2, slots=16, d_attn=64):
+        super().__init__(d_in, hidden=hidden, dropout=dropout)
+        d = 2 * hidden
+        self.slots = nn.Parameter(torch.randn(slots, d_attn) * d_attn ** -0.5)
+        self.norm = nn.LayerNorm(d)
+        self.k1, self.v1, self.q2 = (nn.Linear(d, d_attn) for _ in range(3))
+        self.k2, self.v2 = (nn.Linear(d_attn, d_attn) for _ in range(2))
+        self.o = nn.Linear(d_attn, d)
+        nn.init.zeros_(self.o.weight)
+        nn.init.zeros_(self.o.bias)
+        self.scale = d_attn ** -0.5
+
+    def mix(self, h, mask):
+        z = self.norm(h)
+        a = torch.einsum("ka,bna->bkn", self.slots, self.k1(z)) * self.scale
+        if mask is not None:
+            a = a.masked_fill(mask.unsqueeze(1), float("-inf"))
+        s = torch.einsum("bkn,bna->bka", a.softmax(-1), self.v1(z))
+        b = torch.einsum("bna,bka->bnk", self.q2(z), self.k2(s)) * self.scale
+        return h + self.o(torch.einsum("bnk,bka->bna", b.softmax(-1), self.v2(s)))
+
+
 class TransformerHead(nn.Module):
     """Sequence head that COMPARES blocks instead of accumulating a recurrent
     state: near-identical block vectors attend to each other directly (the shape
@@ -134,6 +199,10 @@ class TransformerHead(nn.Module):
 def build_head(kind, d_in, hidden=256, dropout=0.2, **kw):
     if kind == "bigru":
         return BiGRUHead(d_in, hidden=hidden, dropout=dropout)
+    if kind == "bigru_film":
+        return BiGRUFiLMHead(d_in, hidden=hidden, dropout=dropout)
+    if kind == "bigru_kslot":
+        return BiGRUKSlotHead(d_in, hidden=hidden, dropout=dropout)
     if kind == "linear":
         return LinearHead(d_in)
     if kind == "transformer":
