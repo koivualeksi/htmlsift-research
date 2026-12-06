@@ -5,11 +5,13 @@ Torch-side and human-run: the production package never runs this, it downloads t
 bundle and (for mini) runs onnxruntime. A "bundle" is exactly the directory the package's
 runtime loads -- the layout htmlsift/_artifacts.py hard-codes as <mode>/<file>:
 
-    mini/  mini-table-int8.onnx  mini-head-fABC-{fwd,bwd}.onnx  tokenizer.json(.gz)  manifest.json
-    base/  config.json           weights.pt                     tokenizer.json(.gz)  manifest.json
+    mini/  mini-table-{int8,scale}.npy  mini-head-fABC-{fwd,bwd}.onnx  tokenizer.json(.gz)  manifest.json
+    base/  config.json  weights.pt  tokenizer.json(.gz)  manifest.json
 
-mini's head ships as its two stateful directions (0.4.0+; earlier bundles carry one
-mini-head-fABC.onnx); the package tells the formats apart by which head files exist.
+From 0.4.0 mini's table ships as two .npy arrays the runtime memory-maps and its head as
+its two stateful directions; earlier bundles carry mini-table-int8.onnx and one
+mini-head-fABC.onnx. Each package version pins its bundle's commit, so it always meets its
+own format; a local bundle dir is told apart by which files exist.
 
 The package (0.3.0+) reads tokenizer.json.gz and falls back to the plain file, so both ship.
 
@@ -84,12 +86,15 @@ def _provenance(keeper_ref):
 
 
 def _push_bundle(local_dir, mode):
-    """Upload the whole bundle dir to <mode>/ in the release repo (one commit). upload_folder
+    """Replace <mode>/ in the release repo with the bundle dir (one commit). upload_folder
     sends every file under local_dir, so local_dir must hold exactly the bundle -- cmd_* wipe
-    and rebuild it first."""
+    and rebuild it first. delete_patterns drops the remote files the bundle no longer has
+    (a format change renames files), so the commit holds exactly this bundle; earlier
+    bundles stay at the commits their package versions pin."""
     arm = f"{MINI_ARM} s{MINI_SEED}" if mode == "mini" else f"{BASE_ARM} s{BASE_SEED}"
     upload_folder(folder_path=str(local_dir), path_in_repo=mode, repo_id=RELEASE_REPO,
-                  repo_type="model", commit_message=f"{mode} bundle: {arm}")
+                  repo_type="model", commit_message=f"{mode} bundle: {arm}",
+                  delete_patterns="*")
     print(f"pushed {mode}/ bundle", flush=True)
 
 
@@ -103,7 +108,7 @@ def cmd_mini(push):
     out.mkdir(parents=True, exist_ok=True)
 
     table_p, head_p, emb, head, d_in = build_mini(ck, out)   # writes the table + split head pair
-    sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB" for p in (table_p, *head_p))
+    sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB" for p in sorted(out.iterdir()))
     print(f"built {sizes} (d_in {d_in})", flush=True)
 
     for chunk in (CHUNK, 16):                         # refuse to ship on drift, across chunk edges too

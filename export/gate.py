@@ -14,6 +14,7 @@ keeper's bundle and runs both, the record behind the published parity claim:
 """
 import argparse
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -84,7 +85,8 @@ def main(argv=None):
     ck = resolve_ckpt(a.ckpt, torch.device("cpu"))
     with tempfile.TemporaryDirectory() as tmp:
         table_p, head_p, emb, head, d_in = build_mini(ck, tmp)
-        sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB" for p in (table_p, *head_p))
+        sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB"
+                           for p in sorted(Path(tmp).iterdir()))
         print(f"built {sizes} (d_in {d_in})", flush=True)
         flips = 0
         for chunk in (CHUNK, 16):                   # 16: every small page spans chunks

@@ -1,9 +1,11 @@
-"""Build the mini artifact's ONNX graphs from a trained keeper (torch-side, one-time).
+"""Build the mini artifact from a trained keeper (torch-side, one-time).
 
-build_table_int8 hand-builds the int8-stored token-embedding graph (ORT's quantizers skip
-the Gather an embedding is); build_table_lowrank the r-wide one of a low-rank keeper (proj);
-build_head_split exports the trained BiGRU head as its two stateful directions
-(build_head_onnx, the single graph of older bundles, stays for their gate). Each returns the
+build_table_int8 hand-builds the int8-stored token-embedding graph of a full-width keeper
+(ORT's quantizers skip the Gather an embedding is); build_table_lowrank writes the r-wide
+table of a low-rank keeper (proj) as two .npy arrays the runtime memory-maps, or, for the
+bundles before 0.4.0, as the same kind of graph; build_head_split exports the trained
+BiGRU head as its two stateful directions (build_head_onnx, the single graph of older
+bundles, stays for their gate). Each returns the
 torch reference object (int8-dequantized embedder / the head) so export/gate.py can check the
 built graph reproduces torch bit-for-bit before anything ships. Not a runtime import -- the
 production repo runs export/infer.py, never this.
@@ -65,13 +67,27 @@ def build_table_int8(emb, out):
     return emb
 
 
+def _table_npy(q, scale, out):
+    """Write the int8 rows and the fp32 per-row scale as the (q, scale) .npy pair `out`.
+    Only a table without LayerNorm can ship this way: the runtime's numpy gather -> cast ->
+    *scale is the graph's exact op sequence, an in-graph LayerNorm would have no exact
+    numpy twin."""
+    q_out, scale_out = out
+    np.save(q_out, np.ascontiguousarray(q))
+    np.save(scale_out, np.ascontiguousarray(scale, dtype=np.float32))
+
+
 def build_table_lowrank(emb, proj, out):
-    """The r-wide int8 table graph of a low-rank keeper from the fp32 table embedder: the
-    core.quant.lowrank_table rows, no LayerNorm node (folded in). Returns
+    """The r-wide int8 table of a low-rank keeper from the fp32 table embedder: the
+    core.quant.lowrank_table rows, LayerNorm folded in. `out` is the (q, scale) .npy pair
+    (0.4.0+) or one .onnx path (the graph of earlier bundles). Returns
     core.model.lowrank_embedder(emb, proj) -- the very reference core.loader runs -- so
-    the gate checks the graph against what was scored, not a build-side copy."""
+    the gate checks the artifact against what was scored, not a build-side copy."""
     q, scale = lowrank_table(emb.tok.weight, emb.norm, proj)
-    _table_graph(q.numpy(), scale.numpy(), out)
+    if isinstance(out, tuple):
+        _table_npy(q.numpy(), scale.numpy(), out)
+    else:
+        _table_graph(q.numpy(), scale.numpy(), out)
     return lowrank_embedder(emb, proj)
 
 
@@ -168,17 +184,20 @@ def build_head_split(ck, d_in, fwd_out, bwd_out):
 
 
 def build_mini(ck, out_dir):
-    """Build the mini graphs under out_dir from keeper ck; return (table_p, (fwd_p, bwd_p),
-    emb, head, d_in): the table and the split head pair. d_in = table width + feature width
-    -- the width the head was trained with (r for a low-rank keeper), derived here so
+    """Build the mini under out_dir from keeper ck; return (table_p, (fwd_p, bwd_p), emb,
+    head, d_in): the table -- the (q, scale) .npy pair of a low-rank keeper, the int8 graph
+    of a full-width one -- and the split head pair. d_in = table width + feature width --
+    the width the head was trained with (r for a low-rank keeper), derived here so
     release.py and the parity test never re-derive it."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    table_p, _, fwd_p, bwd_p = mini_paths(out_dir)
+    table_onnx, table_npy, _, fwd_p, bwd_p = mini_paths(out_dir)
     emb = build_table_embedder(ck["model"], int8=False)
     if ck.get("proj") is not None:
+        table_p = table_npy
         emb = build_table_lowrank(emb, ck["proj"], table_p)
     else:
+        table_p = table_onnx
         build_table_int8(emb, table_p)
     d_in = emb.hidden_size + feature_dim(ck.get("feats"))
     head = build_head_split(ck, d_in, fwd_p, bwd_p)
