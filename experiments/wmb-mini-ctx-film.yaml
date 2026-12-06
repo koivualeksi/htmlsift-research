@@ -1,0 +1,10 @@
+# Page-context screen: a page vector ([mean; max] of the BiGRU states) scales and shifts
+# every row's state before the output layer (FiLM, zero-initialised). Compare against
+# wmb-mini-ctx-base.
+name: wmb-mini-ctx-film
+recipe: table
+board: wmb
+head: bigru_film
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0

@@ -8,12 +8,15 @@ from htmlsift.core.prep_page import prep_page, window_starts
 # Research-only groups, screened here before any enters the package: appended after the
 # package's, so a package selection keeps its column positions in a file that also
 # carries them. Built by vendors/wmb/adapter/blocks.py: D (hint_features), E
-# (container_features). E's two unbounded scalars join ZSCORE_COLS; the package's own
-# z-score positions are unchanged because research columns only ever follow its columns.
+# (container_features), F (repetition_features). E's and F's unbounded scalars join
+# ZSCORE_COLS; the package's own z-score positions are unchanged because research columns
+# only ever follow its columns.
 GROUPS = {**GROUPS, "D": ["hidden_hint", "button_like"],
-          "E": ["cont_log_chars", "cont_link_density", "cont_rows_log", "row_pos", "cont_pos"]}
-_ORDER = (*_ORDER, "D", "E")
-ZSCORE_COLS = [*ZSCORE_COLS, "cont_log_chars", "cont_rows_log"]
+          "E": ["cont_log_chars", "cont_link_density", "cont_rows_log", "row_pos", "cont_pos"],
+          "F": ["rep_sig_log", "rep_sig_frac", "rep_run_log", "rep_text_log"]}
+_ORDER = (*_ORDER, "D", "E", "F")
+ZSCORE_COLS = [*ZSCORE_COLS, "cont_log_chars", "cont_rows_log",
+               "rep_sig_log", "rep_run_log", "rep_text_log"]
 
 
 def make_samples(input_ids, members, window, stride=None):

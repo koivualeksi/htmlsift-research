@@ -1,0 +1,10 @@
+# Page-context screen: 16 learned slots gather the page from the BiGRU states and every row
+# reads them back, a zero-initialised residual before the output layer (O(n*K), no
+# distance decay). Compare against wmb-mini-ctx-base.
+name: wmb-mini-ctx-kslot
+recipe: table
+board: wmb
+head: bigru_kslot
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0

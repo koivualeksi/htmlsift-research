@@ -102,11 +102,11 @@ fi
 # Board data from the published source: prepare.py acquires (pinned + sha256-checked) and
 # builds the board; blocks.py --feats adds the structural features on the same render,
 # and labels.py re-derives labels where the board derives them from the render. WMB also
-# builds the research groups D and E: their columns follow ABC's, so an ABC run slices the
+# builds the research groups D, E and F: their columns follow ABC's, so an ABC run slices the
 # same values.
 for board in $BOARDS; do
     echo "--- prep $board ---"
-    feats=ABC; if [ "$board" = wmb ]; then feats=ABCDE; fi
+    feats=ABC; if [ "$board" = wmb ]; then feats=ABCDEF; fi
     timeout "$MAX_RUNTIME" "$PYBIN" "vendors/$board/adapter/prepare.py"
     timeout "$MAX_RUNTIME" "$PYBIN" "vendors/$board/adapter/blocks.py" --feats "$feats"
     if [ -f "vendors/$board/adapter/labels.py" ]; then

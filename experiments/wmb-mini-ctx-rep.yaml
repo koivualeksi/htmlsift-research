@@ -1,0 +1,10 @@
+# Page-context screen: group F (repetition counts: rows sharing the row's tag/class path,
+# its consecutive run, rows with its exact text), which a per-row chain or a recurrent
+# state cannot count across the page. Compare against wmb-mini-ctx-base.
+name: wmb-mini-ctx-rep
+recipe: table
+board: wmb
+feats: ABCF
+ema: 0.999
+smooth_weight: 1.0
+page_f1: 4.0
