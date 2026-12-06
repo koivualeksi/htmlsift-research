@@ -5,8 +5,13 @@ Torch-side and human-run: the production package never runs this, it downloads t
 bundle and (for mini) runs onnxruntime. A "bundle" is exactly the directory the package's
 runtime loads -- the layout htmlsift/_artifacts.py hard-codes as <mode>/<file>:
 
-    mini/  mini-table-int8.onnx  mini-head-fABC.onnx  tokenizer.json(.gz)  manifest.json
-    base/  config.json           weights.pt           tokenizer.json(.gz)  manifest.json
+    mini/  mini-table-{int8,scale}.npy  mini-head-fABC-{fwd,bwd}.onnx  tokenizer.json(.gz)  manifest.json
+    base/  config.json  weights.pt  tokenizer.json(.gz)  manifest.json
+
+From 0.4.0 mini's table ships as two .npy arrays the runtime memory-maps and its head as
+its two stateful directions; earlier bundles carry mini-table-int8.onnx and one
+mini-head-fABC.onnx. Each package version pins its bundle's commit, so it always meets its
+own format; a local bundle dir is told apart by which files exist.
 
 The package (0.3.0+) reads tokenizer.json.gz and falls back to the plain file, so both ship.
 
@@ -25,8 +30,9 @@ zscore, source). `source` stamps which keeper + research commit a bundle came fr
 published htmlsift version is traceable back to a trained model; the package ignores it.
 
 mini (torch-free int8 table + BiGRU head) is gated by export/gate.py before any push -- the
-built graphs must reproduce torch bit-for-bit. base ships the native-torch flagship, baked
-into a self-contained bundle so the runtime never pulls granite. Not a runtime import.
+built graphs must reproduce torch bit-for-bit (0 flips), at the shipped chunk and a small
+one. base ships the native-torch flagship, baked into a self-contained bundle so the
+runtime never pulls granite. Not a runtime import.
 """
 import argparse
 import gzip
@@ -45,6 +51,7 @@ from core.loader import resolve_ckpt
 from core.model import build_encoder, build_head
 from export.build import build_mini
 from export.gate import parity
+from export.infer import CHUNK
 
 RELEASE_REPO = "koivualeksi/htmlsift-release"
 # best equal-weight mean of WMB test, DAnIEL macro, WCXB (0.8857; s0 0.8854, s1 0.8825)
@@ -79,12 +86,15 @@ def _provenance(keeper_ref):
 
 
 def _push_bundle(local_dir, mode):
-    """Upload the whole bundle dir to <mode>/ in the release repo (one commit). upload_folder
+    """Replace <mode>/ in the release repo with the bundle dir (one commit). upload_folder
     sends every file under local_dir, so local_dir must hold exactly the bundle -- cmd_* wipe
-    and rebuild it first."""
+    and rebuild it first. delete_patterns drops the remote files the bundle no longer has
+    (a format change renames files), so the commit holds exactly this bundle; earlier
+    bundles stay at the commits their package versions pin."""
     arm = f"{MINI_ARM} s{MINI_SEED}" if mode == "mini" else f"{BASE_ARM} s{BASE_SEED}"
     upload_folder(folder_path=str(local_dir), path_in_repo=mode, repo_id=RELEASE_REPO,
-                  repo_type="model", commit_message=f"{mode} bundle: {arm}")
+                  repo_type="model", commit_message=f"{mode} bundle: {arm}",
+                  delete_patterns="*")
     print(f"pushed {mode}/ bundle", flush=True)
 
 
@@ -97,14 +107,16 @@ def cmd_mini(push):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
 
-    table_p, head_p, emb, head, d_in = build_mini(ck, out)   # writes the 2 onnx into out/
-    print(f"built {table_p.name} {table_p.stat().st_size / 1e6:.0f} MB | "
-          f"{head_p.name} {head_p.stat().st_size / 1e6:.1f} MB (d_in {d_in})", flush=True)
+    table_p, head_p, emb, head, d_in = build_mini(ck, out)   # writes the table + split head pair
+    sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB" for p in sorted(out.iterdir()))
+    print(f"built {sizes} (d_in {d_in})", flush=True)
 
-    flips, n, _ = parity(table_p, head_p, emb, head, d_in)   # refuse to ship on drift
-    if flips:
-        raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips -- built graph drifts from torch")
-    print(f"gate OK: 0/{n} flips over random inputs", flush=True)
+    for chunk in (CHUNK, 16):                         # refuse to ship on drift, across chunk edges too
+        flips, n, _ = parity(table_p, head_p, emb, head, d_in, chunk=chunk)
+        if flips:
+            raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
+                             "built graph drifts from torch")
+        print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk}", flush=True)
 
     _write_tokenizer(ck["model"], out)
     _idx, mean, std = ck["zscore"]                    # keeper stores (idx, mean, std)

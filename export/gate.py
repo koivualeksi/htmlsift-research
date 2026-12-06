@@ -6,20 +6,22 @@ complete check (the tests/gate/test_pool rationale), so no corpus is needed. §4
 parity() returns (flips, n, max_dp); the caller decides -- release.py refuses to push on
 any flip, tests/gate/test_onnx_parity.py asserts zero. Runs the SHIPPED forward (load_mini),
 not a re-implementation, so it gates exactly what production runs. parity_pages() is the
-same comparison over a board's real prepared pages; the CLI builds a keeper's bundle and
-runs both, the record behind the published parity claim:
+same comparison over a board's real prepared pages. The split head is gated at the shipped
+CHUNK and at a small one, so chunk edges are crossed on every page; the CLI builds a
+keeper's bundle and runs both, the record behind the published parity claim:
 
     python -m export.gate wmb/ckpt/<arm>_s<seed>.pt --benchmark wmb --fold test
 """
 import argparse
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import torch
 from transformers import AutoTokenizer
 
 from core.model import infer_table_page
-from export.infer import load_mini
+from export.infer import CHUNK, load_mini
 
 
 def _compare(infer_fn, emb, head, pages):
@@ -36,31 +38,37 @@ def _compare(infer_fn, emb, head, pages):
     return flips, n, max_dp
 
 
+def _random_page(rng, V, K, T, nb):
+    ids = rng.integers(0, V, T).astype(np.int64)
+    members = [[] for _ in range(nb)]
+    for t in range(T):                              # ascending within block; some empty
+        members[int(rng.integers(nb))].append(t)
+    feats = rng.standard_normal((nb, K)).astype(np.float32)
+    return {"ids": ids, "members": members, "feats": feats}
+
+
 def _random_pages(V, K, trials, seed):
+    """`trials` small pages (1-40 blocks), then one of 2*CHUNK+1 blocks, so the split head
+    crosses chunk edges at the shipped chunk size too."""
     rng = np.random.default_rng(seed)
     for _ in range(trials):
-        T = int(rng.integers(20, 500))
-        ids = rng.integers(0, V, T).astype(np.int64)
-        nb = int(rng.integers(1, 40))
-        members = [[] for _ in range(nb)]
-        for t in range(T):                          # ascending within block; some empty
-            members[int(rng.integers(nb))].append(t)
-        feats = rng.standard_normal((nb, K)).astype(np.float32)
-        yield {"ids": ids, "members": members, "feats": feats}
+        yield _random_page(rng, V, K, int(rng.integers(20, 500)), int(rng.integers(1, 40)))
+    yield _random_page(rng, V, K, 3 * CHUNK, 2 * CHUNK + 1)
 
 
-def parity(table_p, head_p, emb, head, d_in, trials=20, seed=0):
+def parity(table_p, head_p, emb, head, d_in, trials=20, seed=0, chunk=CHUNK):
     """Compare the built graphs (via load_mini) against the torch reference (emb, head)
-    over `trials` random pages; return (flips, n, max_dp) at the 0.5 threshold. emb/head
-    are the references build.py returned -- the int8 (or low-rank) embedder and the head."""
+    over random pages; return (flips, n, max_dp) at the 0.5 threshold. emb/head are the
+    references build.py returned -- the int8 (or low-rank) embedder and the head. head_p is
+    the split (fwd, bwd) pair or a single head graph; chunk is load_mini's."""
     V, H = emb.tok.weight.shape
-    return _compare(load_mini(table_p, head_p), emb, head,
+    return _compare(load_mini(table_p, head_p, chunk=chunk), emb, head,
                     _random_pages(V, d_in - H, trials, seed))
 
 
-def parity_pages(table_p, head_p, emb, head, pages):
+def parity_pages(table_p, head_p, emb, head, pages, chunk=CHUNK):
     """parity() over real prepared pages (ids, members, feats); returns (flips, n, max_dp)."""
-    return _compare(load_mini(table_p, head_p), emb, head, pages)
+    return _compare(load_mini(table_p, head_p, chunk=chunk), emb, head, pages)
 
 
 def main(argv=None):
@@ -77,16 +85,23 @@ def main(argv=None):
     ck = resolve_ckpt(a.ckpt, torch.device("cpu"))
     with tempfile.TemporaryDirectory() as tmp:
         table_p, head_p, emb, head, d_in = build_mini(ck, tmp)
-        print(f"built {table_p.name} {table_p.stat().st_size / 1e6:.1f} MB | "
-              f"{head_p.name} {head_p.stat().st_size / 1e6:.1f} MB (d_in {d_in})", flush=True)
-        flips, n, dp = parity(table_p, head_p, emb, head, d_in)
-        print(f"random: {flips}/{n} flips, max |dp| {dp:.1e}", flush=True)
+        sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB"
+                           for p in sorted(Path(tmp).iterdir()))
+        print(f"built {sizes} (d_in {d_in})", flush=True)
+        flips = 0
+        for chunk in (CHUNK, 16):                   # 16: every small page spans chunks
+            f, n, dp = parity(table_p, head_p, emb, head, d_in, chunk=chunk)
+            print(f"random, chunk {chunk}: {f}/{n} flips, max |dp| {dp:.1e}", flush=True)
+            flips += f
         bench = load_benchmark(a.benchmark)
         pages = bench.build_pages(AutoTokenizer.from_pretrained(ck["model"]), a.fold, WINDOW,
                                   feats=bench_ops.carried_features(bench, ck))
-        rflips, rn, rdp = parity_pages(table_p, head_p, emb, head, pages)
-        print(f"{a.benchmark} {a.fold}: {rflips}/{rn} flips over {len(pages)} pages, "
-              f"max |dp| {rdp:.1e}", flush=True)
+        rflips = 0
+        for chunk in (CHUNK, 256):
+            f, rn, rdp = parity_pages(table_p, head_p, emb, head, pages, chunk=chunk)
+            print(f"{a.benchmark} {a.fold}, chunk {chunk}: {f}/{rn} flips over {len(pages)} "
+                  f"pages, max |dp| {rdp:.1e}", flush=True)
+            rflips += f
     if flips or rflips:
         raise SystemExit("ONNX parity FAILED")
 
