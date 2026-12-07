@@ -54,9 +54,10 @@ from export.gate import parity
 from export.infer import CHUNK
 
 RELEASE_REPO = "koivualeksi/htmlsift-release"
-# best equal-weight mean of WMB test, DAnIEL macro, WCXB (0.8857; s0 0.8854, s1 0.8825)
-MINI_ARM, MINI_SEED = "311m-table-bigru-fABC-nb1-pf4-ema0.999-r128", 2
-BASE_ARM, BASE_SEED = "311m-10", 1                  # seeds within noise
+# 0.4.0 neutral policy (zero-shot across WMB, WCXB, DAnIEL)
+MINI_BOARD, MINI_ARM, MINI_SEED = (
+    "neutral", "311m-table+neutral_distill1-ew0.5-bigru-fABC-pw1-nb1-pf4-ema0.999-r128", 0)
+BASE_BOARD, BASE_ARM, BASE_SEED = "neutral_v2", "311m-10-fABC", 0
 WINDOW = 8192                                       # training window (arms.WINDOW); manifest schema
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -99,7 +100,7 @@ def _push_bundle(local_dir, mode):
 
 
 def cmd_mini(push):
-    keeper_ref = f"wmb/ckpt/{MINI_ARM}_s{MINI_SEED}.pt"
+    keeper_ref = f"{MINI_BOARD}/ckpt/{MINI_ARM}_s{MINI_SEED}.pt"
     ck = resolve_ckpt(keeper_ref, torch.device("cpu"))
     assert ck.get("kind") == "table" and not ck.get("int8") and ck.get("feats") == "ABC"
 
@@ -134,7 +135,7 @@ def cmd_mini(push):
 
 
 def cmd_base(push):
-    keeper_ref = f"wmb/ckpt/{BASE_ARM}_s{BASE_SEED}.pt"
+    keeper_ref = f"{BASE_BOARD}/ckpt/{BASE_ARM}_s{BASE_SEED}.pt"
     ck = resolve_ckpt(keeper_ref, torch.device("cpu"))
     assert ck.get("kind") != "table", "base wants an encoder keeper, not a table keeper"
 
