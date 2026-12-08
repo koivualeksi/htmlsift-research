@@ -33,23 +33,31 @@ def _eval(encoder, head, val_pages, score_val, dev, autocast):
 
 def train_encoder(encoder, head, train_pages, val_pages, score_val, dev, *,
                   epochs=4, enc_lr=2e-5, head_lr=1e-3, wd=0.01, warmup=200,
-                  grad_clip=1.0, seed=0, out_path=None, meta=None, steps=None):
+                  grad_clip=1.0, seed=0, out_path=None, meta=None, steps=None,
+                  pos_weight=None, smooth_weight=0.0, page_f1=0.0,
+                  ema=0.0, ema_warmup=False, grad_accum=1):
     """Fine-tune encoder+head on train_pages, selecting on
     score_val(val_pages, probs) (higher is better). Leaves encoder+head holding
     the best-val weights and returns {best_val, best_epoch, history}. A checkpoint
     is written only when out_path is given (keep), since these are large. steps, as in
     train_head, replaces epochs with a budget of at least that many steps, scored 4 times:
-    4 epochs of a few pages end before the 200-step warmup does."""
+    4 epochs of a few pages end before the 200-step warmup does. pos_weight overrides
+    the automatic neg/pos balance; smooth_weight, page_f1, ema (+ ema_warmup),
+    and grad_accum mirror the table recipe's objective and smoothing options."""
     torch.manual_seed(seed)
     autocast = dev.type == "cuda"
 
     samples = [(pi, si) for pi, p in enumerate(train_pages)
                for si in range(len(p["samples"]))]
-    pos = sum(float(p["y"][lo:hi].sum())
-              for p in train_pages for _, _, lo, hi in p["samples"])
-    tot = sum(hi - lo for p in train_pages for _, _, lo, hi in p["samples"])
-    pos_weight = torch.tensor((tot - pos) / max(pos, 1.0), device=dev)
-    loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+    if pos_weight is None:
+        pos = sum(float(p["y"][lo:hi].sum())
+                  for p in train_pages for _, _, lo, hi in p["samples"])
+        tot = sum(hi - lo for p in train_pages for _, _, lo, hi in p["samples"])
+        pw_val = (tot - pos) / max(pos, 1.0)
+    else:
+        pw_val = float(pos_weight)
+    pos_weight_t = torch.tensor(pw_val, device=dev)
+    loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight_t)
 
     no_decay = ("bias", "norm")
     named_enc = list(encoder.named_parameters())
@@ -62,52 +70,87 @@ def train_encoder(encoder, head, train_pages, val_pages, score_val, dev, *,
          "lr": enc_lr, "weight_decay": 0.0},
         {"params": list(head.parameters()), "lr": head_lr, "weight_decay": 0.0},
     ])
+    opt_per_epoch = math.ceil(len(samples) / grad_accum)
     every = 1
     if steps is not None:
-        epochs = -(-steps // len(samples))
+        epochs = -(-steps // opt_per_epoch)
         every = -(-epochs // 4)
-    total_steps = len(samples) * epochs
+    total_steps = opt_per_epoch * epochs
+    eff_warmup = min(warmup, max(1, total_steps // 10)) if grad_accum > 1 else warmup
     sched = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda step: min((step + 1) / max(warmup, 1),
+        opt, lambda step: min((step + 1) / max(eff_warmup, 1),
                               max(0.0, 1 - step / total_steps)))
     print(f"train: {len(samples)} samples over {len(train_pages)} pages, "
-          f"pos_weight {float(pos_weight):.2f}, {total_steps} steps", flush=True)
+          f"pos_weight {pw_val:.2f}, grad_accum {grad_accum}, {total_steps} steps"
+          + (f", smooth {smooth_weight:g}" if smooth_weight else "")
+          + (f", page_f1 {page_f1:g}" if page_f1 else "")
+          + (f", ema {ema:g}" + (" (warmup)" if ema_warmup else "") if ema else ""),
+          flush=True)
+
+    scored_enc, scored_head = encoder, head
+    if ema:
+        avg_fn = _ema_warmup_fn(ema) if ema_warmup else get_ema_multi_avg_fn(ema)
+        avg_enc = AveragedModel(encoder, multi_avg_fn=avg_fn, use_buffers=True)
+        avg_head = AveragedModel(head, multi_avg_fn=avg_fn, use_buffers=True)
+        scored_enc, scored_head = avg_enc.module, avg_head.module
 
     rng = np.random.default_rng(seed)
+    all_params = list(encoder.parameters()) + list(head.parameters())
     best, best_state, history = {"val": -1.0, "epoch": 0}, None, []
     for epoch in range(1, epochs + 1):
         encoder.train(), head.train()
         rng.shuffle(samples)
         total_loss = 0.0
-        for pi, si in samples:
+        opt.zero_grad()
+        n_samples = len(samples)
+        for idx_s, (pi, si) in enumerate(samples):
             p = train_pages[pi]
             s, e, b_lo, b_hi = p["samples"][si]
-            opt.zero_grad()
             hidden = encode_window(
                 encoder, torch.from_numpy(p["ids"][s:e]).to(dev), autocast)
             x = pool(hidden, p["members"], b_lo, b_hi, s)
             x = cat_feats(x, p.get("feats"), b_lo, b_hi)
             y = torch.from_numpy(p["y"][b_lo:b_hi]).to(dev)
-            loss = loss_fn(head(x[None])[0], y)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(
-                list(encoder.parameters()) + list(head.parameters()), grad_clip)
-            opt.step()
-            sched.step()
+            logits = head(x[None])[0]
+            loss = loss_fn(logits, y)
+            if smooth_weight and logits.numel() > 1:
+                p_sig = torch.sigmoid(logits)
+                pair = ((y[1:] > 0.5) == (y[:-1] > 0.5)).float()
+                denom = pair.sum()
+                if denom > 0:
+                    loss = loss + smooth_weight * (pair * (p_sig[1:] - p_sig[:-1]) ** 2).sum() / denom
+            if page_f1:
+                c = torch.from_numpy(
+                    np.minimum(p["chars"][b_lo:b_hi], 2000).astype(np.float32)).to(dev)
+                pc = torch.sigmoid(logits) * c
+                y_f1 = (y > THRESHOLD).to(y.dtype)
+                tp, sel, gold = (pc * y_f1).sum(), pc.sum(), (c * y_f1).sum()
+                f1 = 2 * tp / (sel + gold + 1) if gold > 0 else 100 / (sel + 100)
+                loss = loss + page_f1 * (1 - f1)
             total_loss += float(loss.detach())
+            chunk = min(grad_accum, n_samples - (idx_s // grad_accum) * grad_accum)
+            (loss / chunk if chunk > 1 else loss).backward()
+            if (idx_s + 1) % grad_accum == 0 or idx_s + 1 == n_samples:
+                torch.nn.utils.clip_grad_norm_(all_params, grad_clip)
+                opt.step()
+                sched.step()
+                opt.zero_grad()
+                if ema:
+                    avg_enc.update_parameters(encoder)
+                    avg_head.update_parameters(head)
 
         if epoch % every and epoch != epochs:
             continue
-        m = _eval(encoder, head, val_pages, score_val, dev, autocast)
-        m["loss"] = total_loss / len(samples)
+        m = _eval(scored_enc, scored_head, val_pages, score_val, dev, autocast)
+        m["loss"] = total_loss / n_samples
         m["epoch"] = epoch
         history.append(m)
         star = ""
         if m["val"] > best["val"]:
             best = {"val": m["val"], "epoch": epoch}
             best_state = (
-                {k: v.cpu().clone() for k, v in encoder.state_dict().items()},
-                {k: v.cpu().clone() for k, v in head.state_dict().items()})
+                {k: v.cpu().clone() for k, v in scored_enc.state_dict().items()},
+                {k: v.cpu().clone() for k, v in scored_head.state_dict().items()})
             star = "  *"
         print(f"epoch {epoch}: loss {m['loss']:.4f}  block P {m['block_p']:.4f} "
               f"R {m['block_r']:.4f} F1 {m['block_f1']:.4f}  val {m['val']:.4f}"
