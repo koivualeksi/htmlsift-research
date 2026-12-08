@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 614" width="960" height="614" fill="#ededef" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<style>.m{font-family:'Cascadia Mono', 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;}</style>
+<rect x="0" y="0" width="960" height="614" fill="#000000"/>
+<rect x="0.5" y="0.5" width="959" height="613" fill="none" stroke="#26262a" stroke-width="1"/>
+<text x="40" y="46" font-size="22" fill="#ededef" font-weight="700">htmlsift mini vs heuristic extractors (zero-shot)</text>
+<text x="40" y="70" font-size="13" fill="#94949e">WebMainBench full 7,809 ROUGE-5 (zero-shot) vs one-thread CPU speed (2 vCPU / 4 GB container, Intel i7-6820HQ).</text>
+<text x="40" y="86" font-size="13" fill="#94949e">htmlsift = 0.4.0 mini (neutral-trained); timing measured page by page in rotating order on WMB test545.</text>
+<rect x="40" y="120" width="880" height="302" fill="#0e0e10" rx="4" stroke="#26262a" stroke-width="1"/>
+<text x="210" y="146" font-size="10" fill="#7c7c86" font-weight="700" letter-spacing="0.6">WMB 7,809 ROUGE-5 (ZERO-SHOT)</text>
+<text x="550" y="146" font-size="9.5" fill="#7c7c86" text-anchor="end">higher is better</text>
+<text x="640" y="146" font-size="10" fill="#7c7c86" font-weight="700" letter-spacing="0.6">MEDIAN MS PER PAGE</text>
+<text x="880" y="146" font-size="9.5" fill="#7c7c86" text-anchor="end">lower is better</text>
+<text x="56" y="197" font-size="12.5" fill="#ededef" font-weight="700">htmlsift mini</text>
+<rect x="210" y="184" width="272.276" height="18" fill="#d49b4b" rx="4"/>
+<text x="474.276" y="197" font-size="11" fill="#0e0e10" text-anchor="end" font-weight="700" class="m">0.8463</text>
+<rect x="640" y="184" width="157.92" height="18" fill="#d49b4b" rx="4"/>
+<text x="805.92" y="197" font-size="11" fill="#ededef" font-weight="700" class="m">32.9 ms</text>
+<text x="880" y="211" font-size="9.5" fill="#7c7c86" text-anchor="end" class="m">mean 69.8 ms</text>
+<text x="56" y="255" font-size="12.5" fill="#ededef">readability</text>
+<rect x="210" y="242" width="95.8432" height="18" fill="#6e6e78" rx="4"/>
+<text x="313.843" y="255" font-size="11" fill="#ededef" class="m">0.6543</text>
+<rect x="640" y="242" width="149.28" height="18" fill="#6e6e78" rx="4"/>
+<text x="797.28" y="255" font-size="11" fill="#ededef" class="m">31.1 ms</text>
+<text x="880" y="269" font-size="9.5" fill="#7c7c86" text-anchor="end" class="m">mean 57.1 ms</text>
+<text x="56" y="313" font-size="12.5" fill="#ededef">trafilatura</text>
+<rect x="210" y="300" width="82.8865" height="18" fill="#6e6e78" rx="4"/>
+<text x="300.886" y="313" font-size="11" fill="#ededef" class="m">0.6402</text>
+<rect x="640" y="300" width="211.2" height="18" fill="#6e6e78" rx="4"/>
+<text x="859.2" y="313" font-size="11" fill="#ededef" class="m">44.0 ms</text>
+<text x="880" y="327" font-size="9.5" fill="#7c7c86" text-anchor="end" class="m">mean 99.6 ms</text>
+<text x="56" y="371" font-size="12.5" fill="#ededef">resiliparse</text>
+<rect x="210" y="358" width="72.5946" height="18" fill="#6e6e78" rx="4"/>
+<text x="290.595" y="371" font-size="11" fill="#ededef" class="m">0.6290</text>
+<rect x="640" y="358" width="10.56" height="18" fill="#6e6e78" rx="4"/>
+<text x="658.56" y="371" font-size="11" fill="#ededef" class="m">2.2 ms</text>
+<text x="880" y="385" font-size="9.5" fill="#7c7c86" text-anchor="end" class="m">mean 5.5 ms</text>
+<line x1="511.314" y1="160" x2="511.314" y2="390" stroke="#6ea8e5" stroke-width="1.3" stroke-dasharray="4 3"/>
+<text x="505.314" y="404" font-size="9.5" fill="#6ea8e5" text-anchor="end" class="m">Dripper 0.6B (GPU) 0.8779</text>
+<text x="640" y="404" font-size="9.5" fill="#7c7c86">one timing run per method (test545)</text>
+<rect x="40" y="438" width="880" height="108" fill="#0e0e10" rx="4" stroke="#26262a" stroke-width="1"/>
+<text x="56" y="464" font-size="12" fill="#ededef" font-weight="700">Trafilatura time divided by ours, by page size (mean).</text>
+<text x="56" y="482" font-size="10.5" fill="#94949e">Above 1.0x we are faster. Short pages favour us; the longest pages favour trafilatura.</text>
+<rect x="96" y="496" width="138" height="26" fill="#292012" rx="4"/>
+<text x="106" y="514" font-size="10" fill="#94949e" class="m">&lt;1k tokens</text>
+<text x="224" y="514" font-size="12" fill="#ededef" text-anchor="end" font-weight="700" class="m">2.2x</text>
+<text x="106" y="532" font-size="9" fill="#7c7c86" class="m">n = 140</text>
+<rect x="246" y="496" width="138" height="26" fill="#292012" rx="4"/>
+<text x="256" y="514" font-size="10" fill="#94949e" class="m">1k-4k tokens</text>
+<text x="374" y="514" font-size="12" fill="#ededef" text-anchor="end" font-weight="700" class="m">1.8x</text>
+<text x="256" y="532" font-size="9" fill="#7c7c86" class="m">n = 248</text>
+<rect x="396" y="496" width="138" height="26" fill="#292012" rx="4"/>
+<text x="406" y="514" font-size="10" fill="#94949e" class="m">4k-16k tokens</text>
+<text x="524" y="514" font-size="12" fill="#ededef" text-anchor="end" font-weight="700" class="m">1.5x</text>
+<text x="406" y="532" font-size="9" fill="#7c7c86" class="m">n = 120</text>
+<rect x="546" y="496" width="138" height="26" fill="#292012" rx="4"/>
+<text x="556" y="514" font-size="10" fill="#94949e" class="m">16k-32k tokens</text>
+<text x="674" y="514" font-size="12" fill="#ededef" text-anchor="end" font-weight="700" class="m">1.4x</text>
+<text x="556" y="532" font-size="9" fill="#7c7c86" class="m">n = 21</text>
+<rect x="696" y="496" width="138" height="26" fill="#17171a" rx="4"/>
+<text x="706" y="514" font-size="10" fill="#94949e" class="m">&gt;32k tokens</text>
+<text x="824" y="514" font-size="12" fill="#ededef" text-anchor="end" font-weight="700" class="m">0.9x</text>
+<text x="706" y="532" font-size="9" fill="#7c7c86" class="m">n = 15</text>
+<rect x="40" y="557" width="10" height="10" fill="#3ca370" rx="2"/>
+<text x="58" y="566" font-size="12.5"><tspan fill="#ededef" font-weight="700">20.6 ROUGE-5 points over trafilatura zero-shot, at heuristic speed. </tspan><tspan fill="#94949e">Within 3.2 points of the 0.6B GPU model Dripper while running on one</tspan></text>
+<text x="58" y="584" font-size="12.5" fill="#94949e">CPU core.</text>
+<!-- source: WMB full 7,809 zero-shot eval (htmlsift 0.4.0 mini @ 954f6d0, fresh HTML2TextWrapper) + results/speed-wmb.md (2 vCPU / 4 GB container) -->
+</svg>

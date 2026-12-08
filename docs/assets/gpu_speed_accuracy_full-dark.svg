@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 476" width="960" height="476" fill="#ededef" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<style>.m{font-family:'Cascadia Mono', 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;}</style>
+<rect x="0" y="0" width="960" height="476" fill="#000000"/>
+<rect x="0.5" y="0.5" width="959" height="475" fill="none" stroke="#26262a" stroke-width="1"/>
+<text x="40" y="46" font-size="22" fill="#ededef" font-weight="700">htmlsift base vs MinerU-HTML v1.1</text>
+<text x="40" y="70" font-size="13" fill="#94949e">WMB test545, RTX 4090. All arms against MinerU-HTML v1.1; band is the bit-identical speed variant of 311m-10.</text>
+<rect x="40" y="104" width="880" height="288" fill="#0e0e10" rx="4" stroke="#26262a" stroke-width="1"/>
+<text x="270" y="136" font-size="10" fill="#7c7c86" font-weight="700" letter-spacing="0.6">SUSTAINED PAGES / S</text>
+<text x="904" y="136" font-size="10" fill="#7c7c86" text-anchor="end" font-weight="700" letter-spacing="0.6">ROUGE-5 F1</text>
+<text x="904" y="150" font-size="9" fill="#7c7c86" text-anchor="end">base shipped seed s1; 97m-6-qat 3-seed mean; MinerU one run</text>
+<line x1="270" y1="158" x2="270" y2="350" stroke="#17171a" stroke-width="1"/>
+<text x="270" y="368" font-size="10" fill="#7c7c86" text-anchor="middle" class="m">0</text>
+<line x1="408.235" y1="158" x2="408.235" y2="350" stroke="#17171a" stroke-width="1"/>
+<text x="408.235" y="368" font-size="10" fill="#7c7c86" text-anchor="middle" class="m">10</text>
+<line x1="546.471" y1="158" x2="546.471" y2="350" stroke="#17171a" stroke-width="1"/>
+<text x="546.471" y="368" font-size="10" fill="#7c7c86" text-anchor="middle" class="m">20</text>
+<line x1="684.706" y1="158" x2="684.706" y2="350" stroke="#17171a" stroke-width="1"/>
+<text x="684.706" y="368" font-size="10" fill="#7c7c86" text-anchor="middle" class="m">30</text>
+<text x="505" y="386" font-size="10.5" fill="#94949e" text-anchor="middle">sustained pages / s (full pipeline, RTX 4090)</text>
+<text x="56" y="186" font-size="12.5" fill="#ededef">MinerU-HTML v1.1</text>
+<rect x="270" y="173" width="16.0353" height="18" fill="#6e6e78" rx="4"/>
+<text x="294.035" y="186" font-size="11" fill="#ededef" class="m">1.16 pg/s</text>
+<text x="904" y="186" font-size="11" fill="#94949e" text-anchor="end" class="m">F1 0.9306</text>
+<text x="56" y="234" font-size="12.5" fill="#ededef" font-weight="700">htmlsift 311m-10</text>
+<rect x="270" y="221" width="254.353" height="18" fill="#6ea8e5" rx="4"/>
+<text x="532.353" y="234" font-size="11" fill="#ededef" font-weight="700" class="m">18.4 pg/s   16×</text>
+<text x="904" y="234" font-size="11" fill="#94949e" text-anchor="end" class="m">F1 0.9288</text>
+<text x="56" y="282" font-size="12.5" fill="#ededef" font-weight="700">311m-10 + band</text>
+<rect x="270" y="269" width="340.059" height="18" rx="4" fill="none" stroke="#6ea8e5" stroke-width="1.7" stroke-dasharray="5 3"/>
+<text x="618.059" y="282" font-size="11" fill="#ededef" font-weight="700" class="m">24.6 pg/s   21×</text>
+<text x="904" y="282" font-size="11" fill="#94949e" text-anchor="end" class="m">F1 0.9288</text>
+<text x="56" y="330" font-size="12.5" fill="#ededef" font-weight="700">htmlsift 97m-6-qat</text>
+<rect x="270" y="317" width="417.471" height="18" fill="#9e86cc" rx="4"/>
+<text x="695.471" y="330" font-size="11" fill="#ededef" font-weight="700" class="m">30.2 pg/s   26×</text>
+<text x="904" y="330" font-size="11" fill="#94949e" text-anchor="end" class="m">F1 0.9256</text>
+<rect x="40" y="413" width="10" height="10" fill="#3ca370" rx="2"/>
+<text x="58" y="422" font-size="12.5"><tspan fill="#ededef" font-weight="700">311m-10 + band: 21x faster than MinerU-HTML v1.1 at near-equal accuracy, within 0.2 F1 pt.</tspan><tspan fill="#94949e"></tspan></text>
+<rect x="40" y="437" width="10" height="10" fill="#3ca370" rx="2"/>
+<text x="58" y="446" font-size="12.5"><tspan fill="#ededef" font-weight="700">97m-6-qat: 26x faster, within 0.5 F1 pt.</tspan><tspan fill="#94949e"></tspan></text>
+<!-- source: results/throughput-wmb.md, results/dripper-wmb.md (RTX 4090, seed-0 keeper); F1 base = delivered s1 docs/CLAIMS.md, 97m-6-qat = 3-seed predict ledger results/generalization.md -->
+</svg>

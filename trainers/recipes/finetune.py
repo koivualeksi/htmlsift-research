@@ -30,7 +30,13 @@ def _arm(cfg):
 
 def name(cfg):
     """The keeper name tools/promote.py gives a kept run: <board>/ckpt/<name>_s<seed>.pt."""
-    return _arm(cfg)["name"]
+    return (_arm(cfg)["name"]
+            + (f"-pw{cfg['pos_weight']:g}" if cfg.get("pos_weight") is not None else "")
+            + (f"-nb{cfg['smooth_weight']:g}" if cfg.get("smooth_weight", 0.0) else "")
+            + (f"-pf{cfg['page_f1']:g}" if cfg.get("page_f1", 0.0) else "")
+            + (f"-ema{cfg['ema']:g}" if cfg.get("ema", 0.0) else "")
+            + ("-emaw" if cfg.get("ema_warmup") else "")
+            + (f"-ga{cfg['grad_accum']}" if cfg.get("grad_accum", 1) != 1 else ""))
 
 
 def build_model(arm, dev):
@@ -148,12 +154,20 @@ def run(cfg, ctx):
         patch_qat_w8a8(enc)
     ckpt = ctx.folder / "ckpt.pt" if cfg["keep"] else None
     hp = {"head_lr": arm["head_lr"]} if "head_lr" in arm else {}
+    if cfg.get("enc_lr") is not None:
+        hp["enc_lr"] = cfg["enc_lr"]
+    if cfg.get("head_lr") is not None:
+        hp["head_lr"] = cfg["head_lr"]
     meta = {**arm, "seed": cfg["seed"]}
     if zstats is not None:
         meta["zscore"] = zstats
     s = train_encoder(enc, head, *pages, ctx.dev, seed=cfg["seed"], epochs=cfg["epochs"],
                       out_path=ckpt, meta=meta, steps=cfg.get("steps"),
-                      **hp)
+                      pos_weight=cfg.get("pos_weight"),
+                      smooth_weight=cfg.get("smooth_weight", 0.0),
+                      page_f1=cfg.get("page_f1", 0.0), ema=cfg.get("ema", 0.0),
+                      ema_warmup=cfg.get("ema_warmup", False),
+                      grad_accum=cfg.get("grad_accum", 1), **hp)
     result = {"best_val": s["best_val"], "best_epoch": s["best_epoch"]}
     curves = [{"epoch": m["epoch"], "val": m["val"], "block_f1": m["block_f1"], "loss": m["loss"]}
               for m in s["history"]]

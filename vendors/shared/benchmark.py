@@ -65,6 +65,9 @@ def load_benchmark(name, holdout=None, plain=False):
     if name == "daniel":
         from vendors.daniel.adapter.benchmark import DanielBenchmark
         return DanielBenchmark(holdout=holdout)
+    if name == "daniel-en":
+        from vendors.daniel.adapter.benchmark import DanielEnBenchmark
+        return DanielEnBenchmark()
     if name == "neutral":
         from vendors.neutral.adapter.benchmark import NeutralBenchmark
         return NeutralBenchmark()

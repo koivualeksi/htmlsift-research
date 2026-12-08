@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 534" width="960" height="534" fill="#ededef" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<style>.m{font-family:'Cascadia Mono', 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;}</style>
+<rect x="0" y="0" width="960" height="534" fill="#000000"/>
+<rect x="0.5" y="0.5" width="959" height="533" fill="none" stroke="#26262a" stroke-width="1"/>
+<text x="40" y="46" font-size="22" fill="#ededef" font-weight="700">Adapting htmlsift mini to a target policy</text>
+<text x="40" y="70" font-size="13" fill="#94949e">WCXB Article held-out test word-F1 (n = 257; 155 from unseen sites; threshold 0.5; 3 seeds, mean ± std).</text>
+<text x="40" y="86" font-size="13" fill="#94949e">Warm-start begins from the WMB-trained 0.3.0 checkpoint; both arms are int8 CPU mini.</text>
+<rect x="40" y="120" width="880" height="340" fill="#0e0e10" rx="4" stroke="#26262a" stroke-width="1"/>
+<line x1="104" y1="404" x2="836" y2="404" stroke="#17171a" stroke-width="1"/>
+<text x="94" y="408" font-size="10.5" fill="#7c7c86" text-anchor="end" class="m">0.88</text>
+<line x1="104" y1="351.111" x2="836" y2="351.111" stroke="#17171a" stroke-width="1"/>
+<text x="94" y="355.111" font-size="10.5" fill="#7c7c86" text-anchor="end" class="m">0.90</text>
+<line x1="104" y1="298.222" x2="836" y2="298.222" stroke="#17171a" stroke-width="1"/>
+<text x="94" y="302.222" font-size="10.5" fill="#7c7c86" text-anchor="end" class="m">0.92</text>
+<line x1="104" y1="245.333" x2="836" y2="245.333" stroke="#17171a" stroke-width="1"/>
+<text x="94" y="249.333" font-size="10.5" fill="#7c7c86" text-anchor="end" class="m">0.94</text>
+<line x1="104" y1="192.444" x2="836" y2="192.444" stroke="#17171a" stroke-width="1"/>
+<text x="94" y="196.444" font-size="10.5" fill="#7c7c86" text-anchor="end" class="m">0.96</text>
+<text x="104" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle">0 (zero-shot)</text>
+<text x="226" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle" class="m">25</text>
+<text x="348" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle" class="m">50</text>
+<text x="470" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle" class="m">100</text>
+<text x="592" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle" class="m">200</text>
+<text x="714" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle" class="m">400</text>
+<text x="836" y="424" font-size="10.5" fill="#7c7c86" text-anchor="middle">513 (full)</text>
+<text x="470" y="446" font-size="11" fill="#94949e" text-anchor="middle">labelled training articles from target policy</text>
+<line x1="104" y1="253.267" x2="836" y2="253.267" stroke="#cf5b5b" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="832" y="267.267" font-size="10" fill="#cf5b5b" text-anchor="end" class="m">trafilatura (no training)  0.937</text>
+<polygon points="104.0,304.6 226.0,275.7 348.0,241.1 470.0,226.0 592.0,220.2 714.0,198.8 836.0,200.4 836.0,204.6 714.0,219.4 592.0,226.6 470.0,241.4 348.0,249.0 226.0,281.0 104.0,304.6" fill="#d49b4b" opacity="0.16"/>
+<polygon points="226.0,349.5 348.0,293.7 470.0,298.5 592.0,262.3 714.0,222.3 836.0,211.2 836.0,219.7 714.0,226.6 592.0,286.1 470.0,314.9 348.0,330.7 226.0,366.4" fill="#6e6e78" opacity="0.11"/>
+<polyline points="104.0,304.6 226.0,278.4 348.0,245.1 470.0,233.7 592.0,223.4 714.0,209.1 836.0,202.5" fill="none" stroke="#d49b4b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="104" cy="304.569" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<circle cx="226" cy="278.389" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<circle cx="348" cy="245.069" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<circle cx="470" cy="233.698" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<circle cx="592" cy="223.384" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<circle cx="714" cy="209.104" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<circle cx="836" cy="202.493" r="4.5" fill="#d49b4b" stroke="#0e0e10" stroke-width="2"/>
+<text x="112" y="320.569" font-size="10.5" fill="#d49b4b" font-weight="700" class="m">0.918</text>
+<text x="348" y="235.069" font-size="10.5" fill="#d49b4b" text-anchor="middle" font-weight="700" class="m">0.940</text>
+<text x="470" y="223.698" font-size="10.5" fill="#d49b4b" text-anchor="middle" font-weight="700" class="m">0.944</text>
+<text x="846" y="206.493" font-size="10.5" fill="#ededef" font-weight="700" class="m">0.956</text>
+<polyline points="226.0,358.0 348.0,312.2 470.0,306.7 592.0,274.2 714.0,224.4 836.0,215.5" fill="none" stroke="#6e6e78" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3"/>
+<circle cx="226" cy="357.987" r="4.0" fill="#0e0e10" stroke="#6e6e78" stroke-width="1.8"/>
+<circle cx="348" cy="312.238" r="4.0" fill="#0e0e10" stroke="#6e6e78" stroke-width="1.8"/>
+<circle cx="470" cy="306.684" r="4.0" fill="#0e0e10" stroke="#6e6e78" stroke-width="1.8"/>
+<circle cx="592" cy="274.158" r="4.0" fill="#0e0e10" stroke="#6e6e78" stroke-width="1.8"/>
+<circle cx="714" cy="224.442" r="4.0" fill="#0e0e10" stroke="#6e6e78" stroke-width="1.8"/>
+<circle cx="836" cy="215.451" r="4.0" fill="#0e0e10" stroke="#6e6e78" stroke-width="1.8"/>
+<text x="226" y="373.987" font-size="10" fill="#94949e" text-anchor="middle" class="m">0.897</text>
+<text x="846" y="219.451" font-size="10.5" fill="#94949e" class="m">0.951</text>
+<line x1="102" y1="140" x2="116" y2="140" stroke="#d49b4b" stroke-width="2.5"/>
+<text x="121" y="144" font-size="10.5" fill="#94949e">htmlsift mini, warm-start (3 seeds)</text>
+<line x1="324.75" y1="140" x2="338.75" y2="140" stroke="#6e6e78" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="343.75" y="144" font-size="10.5" fill="#94949e">htmlsift mini, from scratch (3 seeds)</text>
+<line x1="558" y1="140" x2="572" y2="140" stroke="#cf5b5b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="577" y="144" font-size="10.5" fill="#94949e">trafilatura baseline</text>
+<rect x="40" y="477" width="10" height="10" fill="#3ca370" rx="2"/>
+<text x="58" y="486" font-size="12.5"><tspan fill="#ededef" font-weight="700">50 labelled pages clear trafilatura; most gains arrive by 100–200 pages. </tspan><tspan fill="#94949e">Warm-started mini beats from-scratch at every rung (0.940 at 50</tspan></text>
+<text x="58" y="504" font-size="12.5" fill="#94949e">pages vs 0.937) and holds on the 155 unseen sites. From 0.4.0 neutral mini (0.928), 25 pages reach 0.942 and 100 reach 0.954.</text>
+<!-- source: results/wcxb-article-ladder.md (test n=257, 3 seeds), results/heuristics-wcxb-article.md, results/neutral-ladders.md -->
+</svg>

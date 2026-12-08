@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from tools.render_tables import (_epochs, collapse, from_experiment, from_ledgers, group_key,
-                                 record, render, render_matrix, render_runs)
+                                 record, render, render_daniel_en_ladder, render_matrix, render_runs)
 
 FROZEN = {"model": "311m", "layers": 12, "head": "bigru", "feats": "ABC",
           "seed": 0, "ts": "2026-01-01", "best_val": 0.89, "frozen": True}
@@ -285,3 +285,24 @@ def test_each_run_is_listed_with_its_commit():
 
 def test_a_column_shows_only_when_a_run_carries_it():
     assert "test int8" not in render_runs([new(0)], "cap")
+
+
+def test_render_daniel_en_ladder_pools_seeds_and_macros():
+    def drun(seed, limit, el, pl, ru, zh):
+        return {"id": f"2026-12-08T1800-000{seed}",
+                "config": {"board": "daniel-en", "seed": seed, "train_limit": limit},
+                "provenance": {"git_sha": "1377a535b4", "dirty": False},
+                "result": {"val_int8_f1": 0.91, "test_int8_f1": 0.89,
+                           "test_el_int8_f1": el, "test_pl_int8_f1": pl,
+                           "test_ru_int8_f1": ru, "test_zh_int8_f1": zh}}
+
+    out = render_daniel_en_ladder([
+        drun(0, 25, 0.94, 0.88, 0.80, 0.92),
+        drun(1, 25, 0.92, 0.88, 0.82, 0.92),
+        drun(0, None, 0.96, 0.90, 0.86, 0.93),
+    ], "cap")
+    assert "| 0 (init) | 1 |" in out
+    assert "| 25 | 2 |" in out
+    assert "| 400 (all EN) | 1 |" in out
+    assert "0.8850±0.0000" in out
+    assert "## Runs" in out

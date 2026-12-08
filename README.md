@@ -1,75 +1,425 @@
 # htmlsift-research
 
-The research harness behind [`htmlsift`](https://github.com/koivualeksi/htmlsift):
-training, benchmarks, and the reproduction gate for a contextual main-content extractor.
+The research and reproduction harness behind [`htmlsift`](https://github.com/koivualeksi/htmlsift):
+training, cross-board evaluation, speed benchmarks, ONNX export, and the reproduction gate for a
+contextual web main-content extractor.
 
-htmlsift takes a raw HTML string and returns the main content (nav, ads, cookie banners
-and footers stripped) by labelling rendered *lines*, not DOM elements. Three models are
-trained here on [WebMainBench][wmb] (WMB). 7,825 labelled pages, custom split 6,548 train / 732 val / 545 test. 
+htmlsift takes a raw HTML string and returns the main content (nav, ads, cookie banners, and
+footers stripped) by labelling rendered *lines*, not DOM elements. In `0.4.0`, both shipped
+models train on a benchmark-neutral multilingual web corpus so every public benchmark below is
+evaluated zero-shot:
 
-Two of the three models are published:
-- small `mini` (a rank-128 int8 embedding table) intended for CPU use
-- 311M `base` encoder intended for GPU use
+- **`mini`**: a rank-128 int8 memory-mapped embedding table + BiGRU head in ONNX (~43 MB download,
+  no PyTorch dependency), built for CPU use.
+- **`base`**: a 10-layer 311M multilingual encoder + 33 structural features + BiGRU head (~1.0 GB
+  fp32 checkpoint), built for GPU use.
 
-![The two shipped tiers: mini and base, with size, speed, and F1 on the three boards](docs/assets/tiers.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tiers-dark.svg">
+  <img alt="The two shipped 0.4.0 tiers: mini and base, with size, speed, and zero-shot scores" src="docs/assets/tiers.svg">
+</picture>
 
-To *use* them, `pip install htmlsift`; this repo is where they are trained,
-benchmarked, and checked.
+To *use* them, `pip install htmlsift` (`pip install htmlsift[full]` for `base`); this repo is
+where models are trained, benchmarked, exported, and checked. Jump to
+[Reproduction](#reproduction) to run the harness from a clean clone.
 
 [wmb]: https://github.com/opendatalab/WebMainBench
 
+## Results (0.4.0)
+
+Both `0.4.0` models are trained without seeing [WebMainBench][wmb] (WMB), WCXB, or DAnIEL. Every
+public-board score below is zero-shot through the shipped `htmlsift` package at default settings
+(threshold `0.5`). Read each table down a column, never across a row: each benchmark defines its
+own metric and annotation policy.
+
+### Zero-shot benchmarks
+
+| benchmark | `htmlsift base` (GPU) | `htmlsift mini` (CPU) | `trafilatura` | best CPU heuristic | best GPU LLM |
+|---|---:|---:|---:|---|---|
+| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8463** | 0.6402 | `magic-html` 0.7138 | `Dripper 0.6B` 0.8779 |
+| **WMB 545** (fine-grained) | **0.6544** | **0.6322** | 0.4013 | `magic-html` 0.4996 | `MinerU-HTML 0.6B` 0.8256 |
+| **WCXB Dev** (word-F1, 1,497) | **0.8549** | **0.8526** | 0.791 | `rs-trafilatura` 0.859 | `MinerU-HTML 0.6B` 0.827 |
+| **WCXB Test** (word-F1, 511) | **0.8736** | **0.8680** | 0.833 | `rs-trafilatura` 0.893 | — |
+| **DAnIEL** (ROUGE-L, 5 langs) | **0.8615** | **0.8576** | 0.8255 | `readability` 0.8904 | — |
+
+The strongest CPU heuristic changes on every board (`magic-html`, `rs-trafilatura`, `readability`)
+because each hard-codes one extraction policy. Zero-shot on CPU, `mini` beats `trafilatura` on
+every board, clears every CPU heuristic on WebMainBench by 13 to 22 points (sitting within 3.2
+points of the 0.6B GPU model Dripper, while `base` closes that gap to 1.3 points), and sits within
+0.6 points of `rs-trafilatura` on WCXB Dev (`base` within 0.4), both ahead of `MinerU-HTML 0.6B`
+and `ReaderLM-v2 1.5B`.
+
+<details>
+<summary><b>WebMainBench breakdown (full 7,809 and 545 fine-grained)</b></summary>
+
+Full 7,809-page ROUGE-5 (`output="html"` converted with a fresh `HTML2TextWrapper`), broken down
+by page difficulty:
+
+| extractor | hardware | All (7,809) | Simple (2,353) | Mid (3,127) | Hard (2,329) |
+|---|---|---:|---:|---:|---:|
+| `Dripper 0.6B` | GPU | 0.8779 | — | — | — |
+| **`htmlsift base`** | **GPU** | **0.8650** | — | — | — |
+| **`htmlsift mini`** | **CPU** | **0.8463** | **0.8904** | **0.8467** | **0.8010** |
+| `magic-html` | CPU | 0.7138 | — | — | 0.6434 |
+| `readability` | CPU | 0.6543 | — | — | — |
+| `trafilatura` | CPU | 0.6402 | — | — | — |
+| `resiliparse` | CPU | 0.6290 | — | — | — |
+
+On Hard pages, `mini` is +15.8 points above `magic-html`.
+
+On the 545-page fine-grained benchmark (`output="markdown"`, `USE_LLM=true`, 545/545 pages), which
+scores text, code, math formulas, and tables separately:
+
+| extractor | hardware | Overall | `text_edit` | `code_edit` | `formula_edit` | `table_edit` | `table_TEDS` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `MinerU-HTML 0.6B` | GPU | 0.8256 | — | — | — | — | — |
+| **`htmlsift base`** | **GPU** | **0.6544** | **0.7748** | **0.7941** | **0.6921** | **0.3849** | **0.6261** |
+| **`htmlsift mini`** | **CPU** | **0.6322** | **0.7666** | **0.8168** | **0.6861** | **0.3293** | **0.5619** |
+| `magic-html` | CPU | 0.4996 | — | — | — | — | — |
+| `trafilatura` (md) | CPU | 0.4013 | — | — | — | — | — |
+| `resiliparse` | CPU | 0.2898 | — | — | — | — | — |
+
+</details>
+
+<details>
+<summary><b>WCXB breakdown (Dev and Test, 7 page types)</b></summary>
+
+Scored with the official `evaluate.py --per-type` script (unfiltered, `output="text"`), alongside
+the public WCXB leaderboard baselines:
+
+| extractor | Dev F1 (1,497) | Test F1 (511) |
+|---|---:|---:|
+| `rs-trafilatura` | 0.859 | 0.893 |
+| **`htmlsift base`** | **0.8549** | **0.8736** |
+| **`htmlsift mini`** | **0.8526** | **0.8680** |
+| `MinerU-HTML 0.6B` (GPU) | 0.827 | — |
+| `trafilatura` | 0.791 | 0.833 |
+| `dom-smoothie` | 0.762 | 0.808 |
+| `ReaderLM-v2 1.5B` (GPU) | 0.741 | — |
+| `readability` | 0.675 | 0.726 |
+
+Per-type F1 across the 7 WCXB page types:
+
+| model / split | Article | Documentation | Service | Forum | Listing | Product | Collection |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `base` Dev (1,497) | 0.934 | 0.937 | **0.861** | 0.767 | **0.725** | 0.633 | 0.666 |
+| `base` Test (511) | 0.929 | 0.962 | 0.807 | 0.806 | 0.775 | 0.809 | 0.732 |
+| `mini` Dev (1,497) | 0.931 | 0.928 | **0.856** | 0.778 | **0.723** | 0.638 | 0.655 |
+| `mini` Test (511) | 0.928 | 0.939 | 0.817 | 0.820 | 0.750 | 0.823 | 0.662 |
+
+Precision / recall: `0.8303 / 0.9342` (`base`) and `0.8290 / 0.9288` (`mini`) on Dev;
+`0.8466 / 0.9472` (`base`) and `0.8511 / 0.9325` (`mini`) on Test. On Dev, both `base` and `mini`
+lead `rs-trafilatura` on Service (`0.861` / `0.856` vs `0.844`) and Listing (`0.725` / `0.723` vs
+`0.707`). (Note: our local `bench/accuracy/heuristics.py` runs in `results/heuristics-wcxb*.md` use
+different pinned extractor versions than the public WCXB leaderboard.)
+
+</details>
+
+<details>
+<summary><b>DAnIEL multilingual breakdown (5 languages, 1,689 articles)</b></summary>
+
+1,689 news articles across Greek, Polish, Russian, English, and Chinese (`output="text"`, macro
+ROUGE-L F1 over the 5 languages; heuristics run under `bench/accuracy/heuristics.py`):
+
+| extractor | macro F1 | `el` (273) | `pl` (274) | `ru` (266) | `en` (475) | `zh` (401) |
+|---|---:|---:|---:|---:|---:|---:|
+| `readability` | 0.8904 | 0.9545 | 0.8401 | 0.8412 | 0.9217 | 0.8946 |
+| **`htmlsift base`** | **0.8615** | 0.8722 | 0.8106 | 0.7783 | 0.9083 | **0.9382** |
+| **`htmlsift mini`** | **0.8576** | 0.8995 | **0.8572** | 0.7456 | 0.8816 | 0.9042 |
+| `trafilatura` | 0.8255 | 0.8812 | 0.8050 | 0.7275 | 0.8859 | 0.8277 |
+| `resiliparse` | 0.7094 | 0.7383 | 0.7162 | 0.5556 | 0.7898 | 0.7469 |
+
+Precision / recall: `0.8097 / 0.9697` (`base`) and `0.8226 / 0.9493` (`mini`). Both models clear
+`trafilatura` (+3.2 to +3.6 pts) and `resiliparse` (+14.8 to +15.2 pts) zero-shot across Latin,
+Greek, Cyrillic, and Chinese scripts, and both beat `readability` on Chinese (`mini` also leads on
+Polish). `readability` leads overall on DAnIEL's news-only `<p>`-extraction policy while trailing
+by 18 to 21 points on WMB and WCXB Dev (14 to 15 on WCXB Test).
+
+</details>
+
+### Pretraining pipeline yield (FineWeb / `datatrove`)
+
+Benchmark F1 measures extraction in isolation. To test downstream pretraining yield, `htmlsift
+mini` (`output="text", dedup=True, drop_title=True`) was compared against `datatrove`'s
+`Trafilatura(favour_precision=True)` on **30,000 random eligible pages** from 20 fresh
+`CC-MAIN-2026-43` Common Crawl WARCs (1,500 pages/WARC) through the full FineWeb filter stack
+(`LanguageFilter(en)` -> `GopherRepetition` -> `GopherQuality` -> `C4` -> `FineWebQuality`),
+counted in GPT-2 tokens with 95% CIs from 5,000 WARC-clustered bootstrap replicates:
+
+| metric (per 1,000 pages) | `htmlsift mini` (0.4.0) | `trafilatura` | rel Δ [95% CI] |
+|---|---:|---:|---|
+| Kept docs | 140.5 | 145.8 | -3.7% [-5.5%, -1.8%] |
+| Retained tokens (8,192-capped) | **141,117** | 115,725 | **+21.9%** [+18.6%, +25.5%] |
+| Retained tokens (uncapped) | **157,313** | 117,060 | **+34.4%** [+24.1%, +46.4%] |
+| DCLM-passing tokens (8,192-capped) | **47,116** | 42,951 | **+9.7%** [+3.5%, +16.7%] |
+| FineWeb-Edu ≥ 3 tokens (8,192-capped) | **11,937** | 10,530 | **+13.4%** [+2.2%, +24.3%] |
+| FineWeb-Edu ≥ 3 share of kept docs | **6.17%** | 6.13% | +0.7% [-6.9%, +8.7%] |
+| Median extractor latency (`datatrove`) | **34.2 ms/pg** | 47.8 ms/pg | **-28%** |
+
+Uncapped classifier-passing gains are larger (+20.3% DCLM, +54.6% FineWeb-Edu ≥ 3); capping at
+8,192 tokens/doc confirms the gain is broad across documents rather than driven by a few very long
+pages. After FineWeb's `datatrove` MinHash LSH dedup (5-gram, 14x8, `sha1-64`) over the kept docs,
+`mini` drops fewer near-duplicates than `trafilatura` (`25/4,214 = 0.59%` vs `89/4,375 = 2.03%`)
+and every token gain holds (**+21.8%** `[+18.5%, +25.3%]` retained, **+9.1%** `[+3.1%, +16.1%]`
+DCLM, **+13.4%** `[+2.2%, +24.3%]` FineWeb-Edu ≥ 3 capped; kept docs `-2.3%`).
+
+### On CPU
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cpu_speed_accuracy-dark.svg">
+  <img alt="htmlsift mini 0.4.0 vs heuristic extractors: zero-shot WMB 7,809 ROUGE-5 and ms/page on one CPU core" src="docs/assets/cpu_speed_accuracy.svg">
+</picture>
+
+Timing is measured on one CPU thread in a pinned container (2 vCPU / 4 GB, Intel i7-6820HQ),
+extraction only, page by page in rotating order over WMB test545; accuracy below is zero-shot
+ROUGE-5 on full WMB 7,809. On time, `mini` sits at the heuristic tier (~33 ms/page median, faster
+than `trafilatura`'s 44.0 ms, level with `readability`'s 31.1 ms, and ~15x slower than
+`resiliparse`'s 2.2 ms). The ratios are one host's, and size-dependent (short pages favour `mini`;
+pages over 32k tokens favour `trafilatura`). The win is zero-shot accuracy at the heuristic speed
+tier, not raw speed (see [Scope & honesty](#scope--honesty)).
+
+<details>
+<summary><b>Per-method CPU speed, memory, and WMB 7,809 F1</b></summary>
+
+| method | median ms | pages/s | WMB 7,809 ROUGE-5 | RAM after load |
+|---|---:|---:|---:|---|
+| **`htmlsift mini` (0.4.0)** | **~33** | **~30** | **0.8463** | ~200 MB (~275 MB steady) |
+| `trafilatura` | 44.0 | 22.7 | 0.6402 | 48 MB |
+| `readability` | 31.1 | 32.2 | 0.6543 | 34 MB |
+| `resiliparse` | 2.2 | 453.6 | 0.6290 | 26 MB |
+
+In `0.4.0`, `mini`'s int8 embedding table ships as memory-mapped `.npy` arrays (~35 MB shared
+across worker processes on Linux) with split stateful forward/backward ONNX head graphs, cutting
+resident RAM after load to ~200 MB (~275 MB steady between pages). In a 1 vCPU / 2 GB container
+the timing ratios stay the same (`results/speed-wmb-1vcpu.md`).
+
+</details>
+
+### On GPU
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/gpu_speed_accuracy_lite-dark.svg">
+  <img alt="htmlsift base 0.4.0 vs MinerU-HTML v1.1: GPU throughput and WMB 7,809 ROUGE-5" src="docs/assets/gpu_speed_accuracy_lite.svg">
+</picture>
+
+On `NVIDIA RTX PRO 4500 Blackwell` over WMB test545 (`base` with band attention, batch <= 64,
+B x T <= 8,192), `0.4.0 base` sustains **17.8 pages/s** full-pipeline (**29.8 pages/s**
+model-only; batch-1 p50 **12.5 ms**, p90 **53.0 ms**; `results/throughput-wmb-base-040.md`). For
+context, `MinerU-HTML v1.1` sustains `1.16 pages/s` on an RTX 4090 (~15x full-pipeline gap across
+cards), while `0.4.0 base` scores `0.8650` zero-shot on WMB 7,809 (within 1.3 points of
+`Dripper 0.6B`'s `0.8779`). In our same-card RTX 4090 architecture sweep (WMB-trained `311m-10`,
+see [What we tried](#what-we-tried)), band attention lifted full-pipeline throughput from `18.4`
+to `24.6 pages/s` with bit-identical outputs (`results/throughput-wmb.md`,
+`results/dripper-wmb.md`).
+
+<details>
+<summary><b>GPU latency and throughput table</b></summary>
+
+| system | GPU | sustained pg/s (full) | model-only pg/s | batch-1 p50 | batch-1 p90 | WMB 7,809 ROUGE-5 |
+|---|---|---:|---:|---:|---:|---:|
+| **`htmlsift base` (0.4.0, band)** | RTX PRO 4500 Blackwell | **17.8** | **29.8** | 12.5 ms (model) | 53.0 ms (model) | **0.8650** (zero-shot) |
+| `MinerU-HTML v1.1` / `Dripper 0.6B` | RTX 4090 | 1.16 | — | 844 ms (whole call) | 3,343 ms (whole call) | 0.8779 |
+
+Batch-1 latency is model-only for `htmlsift` and whole-call for `MinerU-HTML`, so the latency
+columns are shown side by side and not ratioed. A few long pages over the 8,192-token window set
+the sustained throughput rate.
+
+</details>
+
+## How it works
+
+The design in four parts:
+- What the model classifies
+- What signals are used
+- Why the encoder can be shallow
+- Why so few labelled pages are enough
+
+### Label lines, not elements
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/concept-dark.svg">
+  <img alt="htmlsift labels rendered lines, not DOM elements" src="docs/assets/concept.svg">
+</picture>
+
+Most extractors decide keep-or-drop on HTML *elements*. htmlsift first renders the page to
+markdown *lines*, then decides keep-or-drop on each line. That yields far fewer predictions per
+page, at the trade-off that a line-level oracle ceiling cannot reach 100% whenever element-level
+gold splits inline elements on the same line (0.991 on WMB test545, 0.977 on WMB val732).
+
+So the model's whole job is one keep-or-drop call per line. Doing that well is where the three
+signals come in.
+
+### Three signals, one pass
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/signals-dark.svg">
+  <img alt="The three signals, and which model tier carries each" src="docs/assets/signals.svg">
+</picture>
+
+Deciding whether a line is boilerplate needs three signals:
+
+- **Where it sits**: its DOM tag, nesting depth, and whether it is inside a link (33 structural
+  features).
+- **What it says**: a multilingual embedding of the line's tokens.
+- **The whole-page context**: repeated boilerplate only stands out against the rest of the page,
+  so every line is judged against all the others by a BiGRU.
+
+Heuristic extractors carry the first one and a half of these. An LLM carries all three but pays to
+generate the page token by token. htmlsift carries all three in one pass and outputs a keep/drop
+probability per line without a decoder.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img alt="One pass over the page: base vs mini" src="docs/assets/architecture.svg">
+</picture>
+
+Both `0.4.0` tiers share the lxml render, the 33 structural features, the per-line mean pooling,
+and the BiGRU head. They differ only in the text embedding stage: `mini` looks up tokens in a
+frozen rank-128 int8 embedding table with no internal attention (fast on CPU), while `base` runs
+the first 10 layers of the Granite R2 311M multilingual encoder (built for GPU).
+
+### Cut the encoder in half
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/layer-cut-dark.svg">
+  <img alt="Frozen embedding quality peaks near layer 12 and falls by layer 22" src="docs/assets/layer-cut.svg">
+</picture>
+
+On the WMB layer screen, frozen embedding quality peaks near layer 12 and *falls* toward layer 22,
+so depth is not free. Structural features lift the frozen readout by 1 to 2 points (val 0.891
+with, 0.884 without, at the peak) and are neutral on WMB once the encoder fine-tunes (`base` keeps
+the 33 structural features in `0.4.0` for multi-type robustness across the neutral corpus).
+Fine-tuning flattens layers 10 through 22 on WMB val, so `base` takes the shallowest depth on the
+plateau: **10 of 22 layers**. (Details on depth and int8 QAT ablations are in
+[`docs/CLAIMS.md`](docs/CLAIMS.md).)
+
+### Learns the policy fast
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/data-efficiency-dark.svg">
+  <img alt="Accuracy vs training-set size, three model arms" src="docs/assets/data-efficiency.svg">
+</picture>
+
+Most of the accuracy arrives in the first few hundred labelled pages, so retraining on your own
+labels is cheap. On WMB, `311m-10` trained on 125 pages already clears the select-all floor by 20
+points (0.835 vs 0.634, best-epoch val732), and 500 pages come within 3.3 points of the full
+6,548-page train split (0.869 vs 0.902).
+
+## "Main content" is a policy, not a fact
+
+The policy a model learns is only as good as the labels it trained on, and public benchmarks
+disagree on what "main content" even is.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-divergence-dark.svg">
+  <img alt="The same page type, labelled by two benchmarks in opposite directions" src="docs/assets/benchmark-divergence.svg">
+</picture>
+
+WMB and WCXB do not just contain different pages. They encode different *labelling policies*.
+Train the same `311m-10` encoder on each and score both on WCXB test511: the gap concentrates on
+**collection** pages (e-commerce category pages), 0.53 for the WMB-trained model against 0.88 for
+the WCXB-trained one (+34.9 word-F1). On forums and documentation the two agree within a point.
+
+<table>
+<tr valign="top">
+<td width="60%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/annotation-example-dark.svg"><img width="100%" src="docs/assets/annotation-example.svg" alt="One page type, opposite calls: keep the grid or drop it"></picture></td>
+<td width="40%">
+
+The pages show it plainly. On a product-grid page, WCXB keeps the intro blurb and the whole grid; WMB keeps the heading and drops the grid (on <code>apeainthepod.com/&hellip;/tees-and-tanks</code>, 2 of 809 blocks are main content). Where the policies point at the same thing (arxiv abstracts, nytimes article bodies) they agree.
+
+</td>
+</tr>
+</table>
+
+That policy split is why `0.4.0` trains on a benchmark-neutral web corpus rather than fitting to
+WMB or WCXB, why cross-board numbers are read down a column rather than across a row, and why
+retraining on a small batch of your own labels shifts the model to your policy when a public
+benchmark does not match it (see [Retraining on your own data](#retraining-on-your-own-data)).
+Full treatment in [`docs/annotation-divergence.md`](docs/annotation-divergence.md) and
+[`docs/divergence-examples.md`](docs/divergence-examples.md); the full WMB-vs-WCXB cross-board
+research matrix is in [`results/generalization.md`](results/generalization.md).
+
+## What we tried
+
+Summary of the architecture, objective, quantization, and `0.4.0` training/export levers evaluated
+in this repo (roughly 900+ seed-expanded runs across the frozen screen, mini objective sweeps,
+encoder depth/QAT ablations, cross-board runs, and `0.4.0` neutral/distillation runs). Unless a
+row states otherwise, WMB ablation figures are val732 best-epoch (3 seeds where a spread is shown,
+else a single screen seed).
+
+| lever | what we compared | result | verdict |
+|---|---|---|---|
+| backbone size | `311m` vs `97m` encoder (WMB research arms) | WMB test545 0.9311 vs 0.9215 | `311m` ships as `base`; `97m` stays an unpublished research arm |
+| frozen screen | probe every layer frozen, pick the readout depth | `311m` peaks ~L12 (0.891 with feats, 0.884 without), falls to 0.863 / 0.845 at L22; `97m` peaks L5 (0.881 / 0.875), 0.841 / 0.797 at L12 | signal peaks mid-stack, so cut there |
+| cut the encoder | keep 10/22 (`311m`), 6/12 (`97m`) vs full | WMB test545 0.9311 vs 0.9348 (`311m`); 0.9215 vs 0.9224 (`97m`) | flat within seed noise; halve the layers |
+| head type | BiGRU vs linear vs transformer vs XGBoost | finetuned `97m-6`: 0.8903 / 0.8745 / 0.8791; frozen: BiGRU > XGB > linear > transformer | BiGRU |
+| BiGRU size | hidden 256 vs 128 | 0.8546 vs 0.8531; head 2.8x faster, ~12% faster end-to-end (CPU) | flat accuracy; 256 ships |
+| structural features (`ABC`) | none vs 33 DOM depth/link/tag feats | frozen +1.5 to +3 pt (`311m` L12 XGB 0.855 -> 0.870); finetuned on WMB +0.35 | essential for `mini`; kept in `0.4.0 base` for multi-type generalization |
+| QAT W8A8 | quant-aware int8 encoder vs fp32 (`97m-6`) | +0.01 epoch-mean / -0.23 best-epoch | accuracy-neutral size lever; CPU speed remains slower than `mini` |
+| PTQ-dynamic | post-training int8, no retrain (`97m-6`) | -0.38 pt val and test (3 seeds) | dropped: loses accuracy with no real speedup |
+| emb-int8 | int8 encoder embedding table (`97m-6`) | -0.02 val / +0.01 test | accuracy-neutral size lever |
+| width cap | truncate long blocks before windowing | `97m-6` none 0.890 vs cap64 0.896 (1 seed) | speed/width lever, not accuracy |
+| band attention | chunked band attention, bit-identical weights | RTX 4090 18.4 -> 24.6 pg/s (`311m-10`) | speed lever, bit-identical output; ships in `base` |
+| data efficiency | train on 125 -> 6,548 WMB pages (`311m-10`) | 125 pages reach 0.835 vs 0.902 full | policy learns from a few hundred pages |
+| embedding table (`mini`) | drop the encoder: frozen token table + BiGRU + feats | WMB 7,809 zero-shot 0.8463 vs 0.8650 `base` (`0.4.0`) | ~1.9 pt under `base` at the CPU speed tier |
+| training objective (`mini`) | EMA 0.999 + neighbour smoothing + page-level soft-F1 vs BCE alone | WMB val 0.8739 vs 0.8613 (9 vs 3 seeds) | +1.3 pt val (`docs/objective.md`); used in `0.4.0` |
+| rank-128 table (`mini`) | weighted SVD factor of the trained table arm to rank 128, no retraining | WMB test -0.08 pt for 5.8x smaller table (202.4 -> 34.6 MB) | ships in `mini` |
+| neutral multi-type corpus (`0.4.0`) | train on a benchmark-neutral 6-type multilingual corpus instead of WMB | zero-shot WMB 7,809 `0.8650`/`0.8463`, WCXB Test `0.8736`/`0.8680`, FineWeb +21.9% tokens | eliminates single-benchmark policy overfitting; ships in `0.4.0` |
+| teacher distillation (`0.4.0`) | train `mini` on gold + single `base` teacher soft probs (`extra: neutral-distill`) | lifts CPU `mini` within ~0.2 to 1.9 pts of GPU `base` on ROUGE/word-F1 boards (2.2 pts on WMB 545) | ships in `0.4.0 mini` |
+| mmap `.npy` table + split head (`0.4.0`) | replace single ONNX table/head with mmap `.npy` int8 arrays + split stateful fwd/bwd graphs | resident RAM drops to ~200 MB loaded (~275 MB steady; ~35 MB mmap shared across workers) | ships in `0.4.0 mini` |
+
 ## Datasets
 
-This repo uses three datasets. Both published models train on WMB; all three are used for
-scoring.
+Three public benchmarks are built from their published sources for scoring and public-board
+research studies. The `0.4.0` release models train on a fourth, private benchmark-neutral corpus
+(`vendors/neutral/`) so that every public board stays strictly zero-shot.
 
 | dataset | scoring | size | used for |
 |---|---|---|---|
-| **WMB** (WebMainBench) | ROUGE-5 F1 vs `convert_main_content` | 7,825 (6,548 train / 732 val / 545 test) | training and the primary benchmark |
-| **WCXB** | word-level F1, their `evaluate.py` | 2,008 (1,497 dev / 511 test) | second benchmark, and trained on to show annotation-policy differences |
-| **DAnIEL** | ROUGE-L | 1,689, five languages | eval only, cross-language generalization |
+| **WMB** (WebMainBench) | ROUGE-5 F1 vs `convert_main_content` (and 545 fine-grained) | 7,825 (7,809 full + 545 test, 529 overlap; research split 6,548 train / 732 val / 545 test) | zero-shot eval for `0.4.0`; training/eval for public-board architecture ablations |
+| **WCXB** | word-level F1, official `evaluate.py` | 2,008 (1,497 dev / 511 test, 7 page types) | zero-shot eval for `0.4.0`; policy-divergence studies |
+| **DAnIEL** | macro ROUGE-L over 5 languages | 1,689 news articles (`el`, `pl`, `ru`, `en`, `zh`) | zero-shot multilingual eval |
+| **neutral** (private) | block-level F1 across 6 page types | 2,035 gold + ~14.2k train-only distilled pages | `0.4.0` release training (not needed to reproduce public-board studies or zero-shot eval) |
 
-### WMB
+### WMB data checks
 
-WMB comes as a 7,809-page corpus plus a 545-page test board that share 529 pages, so 7,825
-are labelled in total. The 529 shared pages stay out of training; the rest split by domain
-into 6,548 train and 732 val, and the board is only ever scored.
+WMB comes as a 7,809-page corpus plus a 545-page test board that share 529 pages (7,825 labelled
+in total). For WMB-trained research runs, the 529 shared pages stay out of training and the
+remaining 7,280 split by domain into 6,548 train and 732 val. Rebuilding the WMB data from source
+checks itself at each step:
 
-Rebuilding the WMB data from source checks itself at each step:
-
-- the 7,809-page corpus renders to `convert_main_content` byte-for-byte
+- all 7,809 corpus pages render to `convert_main_content` byte-for-byte
 - all 7,825 pages get exact DOM-provenance labels, with no fallback matcher
-- the domain split shares no page between train and test
-- the DOM oracle ceiling comes out at 0.9914 on test, 0.9772 on val
+- the domain split shares no domain between train and test
+- the DOM oracle ceiling asserts 0.9914 on test545 and 0.9772 on val732
 
 ## Reproduction
 
-Everything runs from a clean clone, and one local GPU is enough for the whole training
-path.
+Public-board research sweeps and zero-shot evaluations of the shipped `0.4.0` bundles run from a
+clean clone on one local GPU (or CPU-only for data prep, scoring, and `mini` benchmarks).
 
 ### Install
 
-The extras stack. Install the one for what you're doing:
+The extras stack. Install the one for what you are doing:
 
 | to | install |
 |---|---|
 | prepare data and score, no GPU | `pip install -e ".[repro]"` |
-| train a model, or run one for predictions | `pip install -e ".[repro,train]"` |
-| the CPU speed comparison | `pip install -e ".[repro,bench]"` |
+| train a model, or run `base` for predictions | `pip install -e ".[repro,train]"` |
+| CPU speed and heuristic comparisons, ONNX export | `pip install -e ".[repro,bench]"` |
 
-`[repro]` is the base: the renderer, the html2text scorer, and each board's metric, with no
-torch. `[train]` adds the torch stack. On a recent GPU, install the matching torch build
-from the PyTorch cu128 index first, so pip won't try to reinstall it.
+`[repro]` is the base: the renderer, the `html2text` scorer, and each board's metric, with no
+PyTorch. `[train]` adds the torch stack. On a recent GPU, install the matching torch build from
+the PyTorch `cu128` index first so pip treats it as satisfied.
 
-The other three extras aren't needed to reproduce anything. `[runpod]` pushes sweeps to
-RunPod, `[bench-gpu]` adds MinerU-HTML for the GPU comparison (it runs only on its own
-pod), and `[test]` is pytest for the gate tests.
+The remaining extras are optional: `[runpod]` launches sweeps on RunPod, `[bench-gpu]` adds
+`mineru-html` for the GPU comparison (runs in its own isolated container/pod), and `[test]` runs
+the pytest gate suite.
 
 ### Prepare the data
 
-Every board rebuilds from its published source, so you never need a local copy. Each script
-downloads, renders, labels, and checks itself at each step. The WMB checks are the list
-above. Needs `[repro]`.
+Every public board rebuilds from its published source, so you never need a local copy. Each script
+downloads, renders, labels, and checks invariants at each step (needs `[repro]`):
 
 ```bash
 python vendors/wmb/adapter/prepare.py       # data/wmb.jsonl, splits.json, blocks.jsonl (~1.3 GB download)
@@ -79,19 +429,22 @@ python vendors/daniel/adapter/prepare.py
 
 ### Train
 
-Training needs `[repro,train]`. An experiment is a YAML file in `experiments/` that names
-only what differs from the shipped config; one command runs it:
+Training needs `[repro,train]`. An experiment is a YAML spec in `experiments/` that lists only
+what differs from its recipe defaults; one command runs it:
 
 ```bash
-python -m trainers.train experiments/wmb-base.yaml           # the shipped base, 3 seeds
-python -m trainers.train experiments/wmb-mini-pf-confirm.yaml  # the 0.3.0 mini's recipe (its feat_drop 0 cell)
-python -m trainers.train experiments/wmb-mini.yaml           # the 0.2.x mini, 3 seeds
+python -m trainers.train experiments/wmb-base.yaml           # WMB 311m-10 research arm, 3 seeds
+python -m trainers.train experiments/wmb-mini-pf-confirm.yaml  # WMB mini objective arm
 python -m trainers.train experiments/wmb-lite.yaml --smoke   # 20 pages, 1 epoch, seed 0
 ```
 
-A spec has a recipe (`finetune` for the encoder models, `table` for the encoder-free
-`mini`), a board (`wmb`, `wcxb`, `daniel`), `seeds` (default 3), and any config key either
-fixed at the top level or crossed as a list under `sweep:`:
+The `0.4.0` release weights are trained with the same runner on the private `neutral` board
+(`experiments/neutral-base.yaml` for `base`, and `experiments/neutral-mini-distill.yaml` for
+`mini` using single-teacher distillation via `tools/distill_label.py`).
+
+A spec has a recipe (`finetune` for encoder models, `table` for encoder-free `mini`), a board
+(`wmb`, `wcxb`, `wcxb-<type>`, `daniel`, `daniel-en`, `neutral`), `seeds` (default 3), and config
+keys fixed at the top level or crossed under `sweep:`:
 
 ```yaml
 name: wmb-depth-97m        # must equal the file name
@@ -104,37 +457,37 @@ sweep:
 
 | key | what it does | default | recipe |
 |---|---|---|---|
-| `model` | encoder: `311m` (22 layers) or `97m` (12) | `311m` | both |
-| `layers` | encoder depth | `10` | finetune |
+| `model` | encoder backbone: `311m` (22 layers) or `97m` (12) | `311m` | both |
+| `layers` | encoder layers kept | `10` | finetune |
 | `head` | `bigru`, `linear`, `transformer` | `bigru` | both |
-| `feats` | structural feature groups (`ABC`, ...) or null | null / `ABC` | both |
+| `feats` | structural feature groups (`ABC`) or null | null / `ABC` | both |
 | `cap` | per-block token width cap; 0 is off | `0` | finetune |
 | `emb` | table variant: `fp32` or `int8` | `fp32` | table |
-| `epochs`, `hidden` | training epochs, head width | `4`, `256` | both |
-| `batch_size`, `head_lr` | head-training batch (pages) and learning rate | `8`, `2e-3` | table |
-| `train_limit` | data-efficiency ladder: train on N val-matched pages | null | WMB only |
-| `holdout` | DAnIEL language left out of training | null | DAnIEL, required |
-| `qat_w8a8` | quantization-aware int8 (W8A8) encoder | false | finetune |
-| `quant_eval` | also score post-hoc int8 variants (PTQ-dynamic, emb-int8) | false | finetune |
-| `export_test` | also score the test fold | true | both |
-| `keep` | save the checkpoint into the run | false / true | both |
+| `epochs`, `steps`, `hidden` | training budget (`steps` overrides `epochs`), head width | `4`, null, `256` | both |
+| `init` | warm-start keeper checkpoint path | null | both |
+| `batch_size` | head-training batch size (pages) | `8` | table |
+| `head_lr` | head learning rate (`finetune` / `table`) | null / `2e-3` | both |
+| `enc_lr`, `grad_accum` | encoder learning rate, gradient accumulation | null, `1` | finetune |
+| `pos_weight`, `smooth_weight`, `page_f1`, `ema`, `ema_warmup` | objective weighting, neighbour smoothing, soft-F1, EMA | null, `0.0`, `0.0`, `0.0`, false | both |
+| `extra`, `extra_weight` | train-only distillation extra (`neutral-distill`) and loss weight | null, `1.0` | table |
+| `train_limit` | data-efficiency ladder: train on N val-matched pages | null | both (WMB / WCXB / daniel-en) |
+| `holdout` | DAnIEL language held out of training | null | finetune (DAnIEL) |
+| `qat_w8a8`, `quant_eval` | quantization-aware W8A8 encoder / post-hoc int8 eval | false, false | finetune |
+| `export_test`, `keep` | score test fold, save checkpoint into run folder | true, false / true | both |
 
-Every run gets its own folder with a `run.yaml` (config, code and package versions, result),
-`curves.jsonl` and `log.txt`, pushed as one commit to a private Hugging Face dataset you own
-(`$HF_RESULTS_DATASET`). Nothing is hardcoded and no repo is created for you, so make one
-first; the run refuses to start without it. A smoke stays local under `data/runs/smoke/`.
-The author's runs stay private and only `htmlsift-release` is public: you reproduce a number
-by re-running its experiment, not by downloading.
+Every non-smoke run writes a folder (`run.yaml`, `curves.jsonl`, `log.txt`) and pushes it as one
+commit to a private Hugging Face dataset you own (`$HF_RESULTS_DATASET`). Nothing is hardcoded and
+no repo is created for you, so create one first; `--smoke` stays local under `data/runs/smoke/`.
 
-The `table` recipe is the published `mini`: there is no encoder to fine-tune, so it pools
-the backbone's frozen token-embedding table per line and trains only the head. It is
-trained on the fp32 table. For 0.3.0 the trained table is then factored to rank 128
-(`python -m vendors.wmb.adapter.lowrank <arm> --rank 128`) and shipped int8; `export_test` scores
-the kept checkpoint in fp32 and int8 and records the int8 score as `test_int8_f1`.
+For `mini`, `table` trains only the BiGRU head over pooled frozen backbone embeddings. The trained
+table arm is factored to rank 128 (`python -m vendors.wmb.adapter.lowrank <arm> --rank 128`), and
+`python tools/release.py mini` exports the memory-mapped `.npy` int8 table plus split stateful
+forward/backward ONNX head graphs and gates bit-for-bit parity (0 flips at threshold `0.5`) before
+publishing.
 
-**The frozen screen.** No fine-tuning: encode once per layer and train only the head. This
-is the layer screen behind *Cut the encoder in half*, val-only, one record per (model,
-layer, head, feats, seed). Its trainer is archived at tag `ablations-v1`:
+**The frozen screen.** No fine-tuning: encode once per layer and train only the head. This is the
+layer screen behind [Cut the encoder in half](#cut-the-encoder-in-half). Its trainer is archived
+at tag `ablations-v1`:
 
 ```bash
 git checkout ablations-v1
@@ -143,401 +496,132 @@ python trainers/frozen.py --benchmark wmb --models 311m --layers all --heads big
 
 ### Score
 
-Run a saved model across all three boards, each scored with its own metric (needs
-`[repro,train]`):
+Score a saved research keeper across all three boards (needs `[repro,train]`):
 
 ```bash
 python bench/accuracy/predict.py --model wmb-311m-10
 ```
 
-For a board's ceiling and floor, or to score a predictions file by hand, each board has a
-torch-free scorer (`[repro]`):
+Score a shipped bundle (`mini` or `base`) against heuristics on WCXB or DAnIEL (`[repro,bench]`):
 
 ```bash
-python vendors/wmb/adapter/eval.py --fold test              # DOM oracle ceiling
-python vendors/wmb/adapter/eval.py --fold test --selectall  # select-all floor
+python bench/accuracy/heuristics.py --board wcxb --bundle data/bundles/mini
+python bench/accuracy/heuristics.py --board daniel --bundle data/bundles/mini
+```
+
+For board ceilings and select-all floors, each board has a torch-free scorer (`[repro]`):
+
+```bash
+python vendors/wmb/adapter/eval.py --fold test              # DOM oracle ceiling (0.9914)
+python vendors/wmb/adapter/eval.py --fold test --selectall  # select-all floor (0.7147)
 python -X utf8 vendors/wcxb/adapter/evaluate.py --split test --oracle
 ```
 
 ### Speed, and on a pod
 
-The CPU speed-vs-accuracy sheet against the third-party extractors needs `[repro,bench]`. The
-published numbers come from two pinned containers, built from `deploy/docker/Dockerfile`, with
-the mini's bundle from `tools/release.py mini`:
+The CPU speed-vs-accuracy sheet against third-party extractors needs `[repro,bench]`. Build the
+pinned container from `deploy/docker/Dockerfile` with a bundle from `tools/release.py mini`:
 
 ```bash
 python bench/speed/cpu_compare.py --bundle data/bundles/mini --fold test --threads 1 --memory
-sh deploy/docker/cpu_speed.sh      # the published runs: 2 vCPU / 4 GB and 1 vCPU / 2 GB
+sh deploy/docker/cpu_speed.sh      # pinned 2 vCPU / 4 GB and 1 vCPU / 2 GB runs
 ```
 
-Nothing here needs a rented machine, but the author ran the sweeps on RunPod.
-`deploy/pod/launch.py` uploads a code snapshot to a private Hugging Face dataset and
-provisions a pod with no attached storage. The pod builds each board from its published
-source, runs one experiment spec (`launch.py --spec experiments/<name>.yaml`), pushes each
-run folder and its logs to that dataset, and deletes itself. `--queue HOURS` waits for a GPU instead of failing on
-a stock-out. `tools/pod_logs.py` reads the logs back, and `tools/render_tables.py` renders
-run folders into `results/*.md`. The full run order, pinned versions, and smoke commands are in
+GPU throughput runs via `bench/speed/gpu_throughput.py --bundle base --device cuda --band`.
+
+Nothing here requires a rented machine, though sweeps can run on RunPod via
+`deploy/pod/launch.py --spec experiments/<name>.yaml`. It uploads a code snapshot to your private
+`$HF_RESULTS_DATASET`, provisions a stateless pod, rebuilds each board from its published source,
+pushes run folders and logs back, and terminates itself (`--queue HOURS` waits for GPU capacity).
+`tools/pod_logs.py` fetches logs, and `tools/render_tables.py` renders run folders into
+`results/*.md`. Full run order, pinned versions, and smoke commands are in
 [`docs/REPRODUCE.md`](docs/REPRODUCE.md).
-
-## How it works
-
-The design in four parts:
-- What the model classifies
-- What signals are used
-- Why the encoder can be shallow
-- Why so few labelled pages are enough.
-
-### Label lines, not elements
-
-![htmlsift labels rendered lines, not DOM elements](docs/assets/concept.svg)
-
-Most extractors decide keep-or-drop on HTML *elements*. htmlsift first renders the page to
-markdown *lines*, then decides keep-or-drop on each line. This allows us to generate significantly smaller amount of predictions per average page, but the oracle gold (every row correct) can't reach 100% if the golden truth is annotated on element level.
-
-So the model's whole job is one keep-or-drop call per line. Doing that well is where the
-three signals come in.
-
-### Three signals, one pass
-
-![The three signals, and which model tier carries each](docs/assets/signals.svg)
-
-Deciding whether a line is boilerplate needs three signals:
-
-- **Where it sits**: its DOM tag, nesting depth, and whether it's inside a link.
-- **What it says**: a multilingual embedding of the line's tokens.
-- **The whole-page context**: repeated boilerplate only stands out against the rest of the
-  page, so every line is judged against all the others by a BiGRU.
-
-Heuristic extractors carry the first one and a half of these. An LLM carries all three but
-pays to generate the page token by token. htmlsift carries all three in one pass, and
-outputs a keep/drop probability per line without a decoder.
-
-![One pass over the page: base vs mini](docs/assets/architecture.svg)
-
-The two shipped models differ only in that first signal. They share the render, the
-per-line pooling and the BiGRU head; `mini` converts text to tokens and mean-pools them,
-with no internal attention (fast on CPU), while `base` runs the first 10 layers of the
-granite r2 311M embedder (a GPU model). The next two sections are why it is only the first
-10 layers, and why so few labelled pages are enough to train it.
-
-### Cut the encoder in half
-
-![Frozen embedding quality peaks near layer 12 and falls by layer 22](docs/assets/layer-cut.svg)
-
-Frozen embedding quality peaks near layer 12 and *falls* toward layer 22, so depth isn't
-free. Structural features lift the frozen readout a point or two (val 0.891 with, 0.884
-without, at the peak) but add nothing once the encoder fine-tunes. Fine-tuning then
-flattens layers 10 through 22, so `base` takes the shallowest that works, **10 of 22
-layers**, at no measured cost on val. (int8 QAT is accuracy-neutral; details in
-[`docs/CLAIMS.md`](docs/CLAIMS.md).)
-
-### Learns the policy fast
-
-![Accuracy vs training-set size, three model arms](docs/assets/data-efficiency.svg)
-
-Most of the accuracy arrives in the first few hundred labelled pages. The model learns a
-benchmark's labelling policy quickly, so retraining on your own labels is cheap. On 311m-10 only 125 pages
-already clear the select-all floor by 20 points (0.835 vs 0.634, best-epoch val732); 500 come
-within 3.3 points of the full 6,548-page train split (0.869 vs 0.902).
-
-On one page type a few dozen examples is enough to learn a policy. Trained on N articles from WCXB sites and scored on the 257 WCXB test articles (word-F1):
-
-| articles | mini, from scratch | mini, from the shipped model | base, from scratch | base, from the shipped model |
-|---|---|---|---|---|
-| 0 | — | 0.918 | — | 0.934 |
-| 25 | 0.897 | 0.928 | 0.948 | 0.937 |
-| 50 | 0.915 | 0.940 | 0.956 | 0.941 |
-| 100 | 0.917 | 0.944 | 0.956 | 0.955 |
-| 200 | 0.929 | 0.948 | 0.956 | 0.952 |
-| 400 | 0.948 | 0.954 | 0.959 | 0.961 |
-| 513 | 0.951 | 0.956 | 0.967 | 0.960 |
-
-Third-party extractors on the same 257 articles, no training:
-
-| extractor | F1 |
-|---|---|
-| trafilatura | 0.937 |
-| readability | 0.928 |
-| resiliparse | 0.815 |
-
-Continuing training from mini beats every heuristic from 50 articles and keeps climbing to 0.956. Trained from scratch it is behind at every size and never reaches that, so further training the shipped mini beats starting over.
-
-The base is the other way round: train it from scratch, even on a few dozen articles. It is clearly ahead up to 50 and ahead or level after. A likely reason, untested: the full encoder absorbs WMB's annotation policy more deeply than the mini's small head does, and since it learns a new policy fast anyway, starting clean costs less than unlearning WMB's.
-
-Everything but the mini from scratch flattens from about 100-200 pages. On the 155 articles from sites with no training page every cell is higher or within 0.001. Mini columns are the 3-seed mean, base one seed. This is one page type across many sites; learning one site from its own pages is untested. Val and the per-site split in [`results/wcxb-article-ladder.md`](results/wcxb-article-ladder.md); the extractors in [`results/heuristics-wcxb-article.md`](results/heuristics-wcxb-article.md).
-
-## "Main content" is a policy, not a fact
-
-But the policy it learns is only as good as the benchmark it learned from, and the
-benchmarks disagree on what "main content" even is.
-
-![The same page type, labelled by two benchmarks in opposite directions](docs/assets/benchmark-divergence.svg)
-
-WMB and WCXB don't just contain different pages. They encode different <em>labelling policies</em>. Train the same 311m-10 encoder on each, score both on WCXB, and the gap concentrates on <strong>collection</strong> pages (an e-commerce category page): 0.53 for the WMB-trained model against 0.88 for the WCXB-trained one, +34.9 word-F1. On forums and documentation the two agree within a point.
-
-<table>
-<tr valign="top">
-<td width="60%"><img width="100%" src="docs/assets/annotation-example.svg" alt="One page type, opposite calls: keep the grid or drop it"></td>
-<td width="40%">
-
-The pages show it plainly. On a product-grid page, WCXB keeps the intro blurb and the whole grid; WMB keeps the heading and drops the grid (on <code>apeainthepod.com/&hellip;/tees-and-tanks</code>, 2 of 809 blocks are main content). Where the policies point at the same thing (arxiv abstracts, nytimes article bodies) they agree.
-
-</td>
-</tr>
-</table>
-
-The extractors we compare against are no exception. Each carries its own idea of main
-content, and it surfaces the moment you score one on a benchmark it was not built for.
-trafilatura, tuned for articles, leads the heuristics on WCXB and then falls to the back on
-the multilingual news of DAnIEL. readability is the reverse, strong on DAnIEL and last on
-WCXB. resiliparse trails on both. None of them is broken. Each fits one policy and misses
-another, the same split the benchmarks show.
-
-Because our models learn the policy instead of hard-coding it, they hold up across both.
-Trained on WMB and run zero-shot, the 311m-10 arm (the base recipe) scores above every
-heuristic on each board. mini, the CPU model, is ~0.6 pt behind trafilatura on WCXB and ~0.2 pt
-ahead of readability on DAnIEL, and clears the other two on each. No heuristic is strong on
-both boards; mini is, and when the policy does not match yours you retrain it (see
-[Retraining on your own data](#retraining-on-your-own-data)).
-
-| model | WCXB, word-F1 | DAnIEL, ROUGE-L |
-|---|---|---|
-| 311m-10 arm, 3 seeds | 0.8633 | 0.9175 |
-| mini 0.3.0 | 0.8529 | 0.8925 |
-| trafilatura | 0.8584 | 0.8255 |
-| readability | 0.7653 | 0.8904 |
-| resiliparse | 0.7909 | 0.7094 |
-
-WCXB test511, DAnIEL 1,689 (macro over five languages), zero-shot. mini is the shipped seed
-through the package's text output; the 311m-10 row is the research arm's 3-seed mean. Read down
-each column, not across: the two metrics differ. Regenerate with
-`bench/accuracy/heuristics.py --board <wcxb|daniel> --bundle <dir>`.
-
-Two things follow, and the rest of this repo depends on them: cross-board numbers are
-policy comparisons, not model rankings; and no model is trained on a board it is scored
-against. It is also why the results below are read down each column, never across. Full
-treatment in [`docs/annotation-divergence.md`](docs/annotation-divergence.md).
-
-## Results
-
-| model | desc | WMB test F1 | seed | CPU (pages/s) | GPU (pages/s) |
-|---|---|---|---|---|---|
-| `base` | 311m-10 | **0.9288** | s1, shipped | — | 24.6 |
-| `mini` | rank-128 int8 table | 0.9114 | s2, shipped | **30.4** | — |
-| lite (unpublished) | 97m-6, int8 QAT | 0.9256 ± 0.0048 | 3-seed mean | — | 30.2 |
-
-WMB test545, ROUGE-5 F1 against `convert_main_content`, n=544, threshold 0.5. The published
-models are scored at their shipped seed through the `htmlsift` package (its html output through
-WMB's html2text); lite is unpublished, so a research 3-seed mean. Read against the select-all
-floor 0.7147 and the DOM oracle ceiling 0.9914. GPU = RTX 4090. CPU = one thread in a
-2 vCPU / 4 GB container on an Intel i7-6820HQ; the encoder models are GPU models and are not
-timed there. The full arm sweep (encoder depth, QAT,
-features) is in [`docs/CLAIMS.md`](docs/CLAIMS.md).
-
-### On CPU
-
-![htmlsift mini vs trafilatura, readability, resiliparse: F1 and ms/page on one CPU core](docs/assets/cpu_speed_accuracy.svg)
-
-One CPU core, WMB test (544 pages), extraction only, all four methods in the same pinned
-container (2 vCPU / 4 GB, Intel i7-6820HQ), timed page by page in rotating order. `mini` scores
-~16 F1 points above trafilatura. On time it sits at the heuristic tier: on the same pages
-trafilatura takes 1.3x mini's median time (44.0 vs 32.9 ms), readability is about level, and
-resiliparse takes ~0.1x. The ratios are one host's. The win is accuracy at the heuristic tier,
-not speed (see [Scope & honesty](#scope--honesty)).
-
-<details>
-<summary>Per-method CPU numbers</summary>
-
-| method | median ms | pages/s | F1 | RAM loaded MB | worst page MB |
-|---|---|---|---|---|---|
-| **htmlsift (mini)** | 32.9 | 30.4 | **0.9114** | 401 | 576 |
-| trafilatura | 44.0 | 22.7 | 0.7525 | 48 | 285 |
-| readability | 31.1 | 32.2 | 0.8016 | 34 | 134 |
-| resiliparse | 2.2 | 453.6 | 0.7135 | 26 | 87 |
-
-RAM loaded is the resident memory of a process holding only that method, after loading it and
-one page; worst page is the largest single-page peak over the fold. In a 1 vCPU / 2 GB container
-the ratios are the same (`results/speed-wmb-1vcpu.md`).
-
-</details>
-
-### On GPU
-
-![htmlsift base sustains 21x the throughput of MinerU-HTML at near-equal F1 on an RTX 4090](docs/assets/gpu_speed_accuracy_full.svg)
-
-RTX 4090, WMB test. Throughput is over all 545 pages; one page has no
-`convert_main_content` reference, so the F1 is over the other 544, at the shipped seed. `base`
-ships with band attention (bit-identical output, just faster) and sustains 24.6 pages/s
-against MinerU-HTML v1.1's 1.16, a 21x gap at near-equal accuracy: F1 0.9288 vs 0.9306, within
-~0.2 pt (one MinerU run). The
-median-latency ratio (~126x) is larger, and is *not* the throughput ratio: a few whale
-pages set the sustained rate. Batch-1 latency is model-only for us and whole-call for
-MinerU, so the columns are shown, not divided.
-
-<details>
-<summary>Latency and throughput table</summary>
-
-| system | sustained pg/s | batch-1 p50 | batch-1 p90 | F1 |
-|---|---|---|---|---|
-| MinerU-HTML v1.1 | 1.16 | 844 ms | 3,343 ms | 0.9306 |
-| **htmlsift 311m-10** (band, shipped) | 24.6 | 7.4 ms | 45.2 ms | 0.9288 (s1) |
-| 311m-10, no band | 18.4 | 6.7 ms | 73.6 ms | same weights, bit-identical |
-| 97m-6-qat (fp32 forward, unpublished) | 30.2 | 4.2 ms | 37.8 ms | 0.9256 ± 0.0048 (3 seeds) |
-
-</details>
-
-### Cross-benchmark accuracy
-
-![Trained on one board, scored on all three](docs/assets/cross-board.svg)
-
-The shipped models are trained on WMB, so WMB is in-domain. The other two columns are
-**zero-shot**: the model never saw WCXB or the multilingual DAnIEL in training. Each
-column is scored with that benchmark's own metric, and is comparable down a column, never
-across a row.
-
-<details>
-<summary>Cross-board numbers</summary>
-
-| model | WMB (ROUGE-5) | WCXB (word-F1) | DAnIEL (ROUGE-L) |
-|---|---|---|---|
-| 311m-10 arm, 3 seeds | 0.9311 | 0.8633 | 0.9175 |
-| `mini` 0.3.0 | 0.9114 | 0.8529 | 0.8925 |
-
-</details>
-
-A WMB-trained model loses 5.8 points moving to WCXB; trained the other way round it loses
-8.3 moving to WMB, and trails on the neutral third board. The asymmetry is the
-annotation-policy gap above. Full matrix, per-type and per-language, in
-[`results/generalization.md`](results/generalization.md).
-
-### DAnIEL: train on four languages, score the fifth
-
-![Held-out language vs the oracle ceiling](docs/assets/daniel-lolo.svg)
-
-DAnIEL is eval-only, except here: leave-one-language-out trains on four languages and
-scores the held-out fifth, so every number is out-of-language. It carries the one
-multilingual claim WMB can't (only 27 Chinese test pages there). The metric is ROUGE-L,
-reimplemented from the SIGIR 2025 paper (there is no scorer to vendor). Read against the
-macro floor 0.4984 and ceiling 0.9816.
-
-<details>
-<summary>Per-language numbers</summary>
-
-| held out | n | F1 |
-|---|---|---|
-| Chinese | 401 | 0.9595 ± 0.0027 |
-| Greek | 273 | 0.9555 ± 0.0083 |
-| English | 475 | 0.9507 ± 0.0005 |
-| Polish | 274 | 0.9174 ± 0.0030 |
-| Russian | 266 | 0.9021 ± 0.0042 |
-
-</details>
-
-311m-10, 4 epochs, 3 seeds.
-
-### What we tried
-
-Roughly 900 runs in total (seed-expanded). About 270 are the frozen screen, which probed every
-layer (22 on 311m, 12 on 97m) against four heads (BiGRU, linear, transformer, XGBoost) and two
-feature sets; about 150 are the mini's objective screens; the rest are the fine-tune, cross-board,
-data-efficiency and speed runs the table below draws on.
-
-val732 best-epoch unless a row says test545; 3 seeds where a spread is shown, else a single screen seed.
-
-| lever | what we compared | result | verdict |
-|---|---|---|---|
-| backbone size | 311m vs 97m encoder | test 0.9311 vs 0.9215 | 311m ships as base (F1); 97m is the unpublished lite arm |
-| frozen screen | probe every layer frozen, pick the readout depth | 311m peaks ~L12 (0.891 with feats, 0.884 without), falls to 0.863 / 0.845 at L22; 97m peaks L5 (0.881 / 0.875), 0.841 / 0.797 at L12 | accuracy lives mid-stack, so cut there |
-| cut the encoder | keep 10/22 (311m), 6/12 (97m) vs full | test 0.9311 vs 0.9348 (311m); 0.9215 vs 0.9224 (97m) | flat, so halve the layers at no accuracy cost |
-| head type | BiGRU vs linear vs transformer vs XGBoost | finetuned 97m-6: 0.8903 / 0.8745 / 0.8791; frozen: BiGRU > XGB > linear > transformer | BiGRU |
-| BiGRU size | hidden 256 vs 128 | 0.8546 vs 0.8531; head 2.8x faster, ~12% faster end-to-end (CPU) | flat accuracy; 128's ~12% end-to-end gain is not decision-grade at this speed tier, so 256 ships |
-| structural features (ABC) | none vs depth/link/tag feats | frozen +1.5-3 pt (311m L12 XGB 0.855 -> 0.870); finetuned +0.35 | help frozen/table, redundant once finetuned; kept in mini |
-| QAT W8A8 | quant-aware int8 encoder vs fp32 | +0.01 epoch-mean / -0.23 best-epoch | accuracy-neutral; the int8 of the unpublished 97m-6-qat lite arm; size, not CPU speed |
-| PTQ-dynamic | post-training int8, no retrain | -0.38 pt val and test (3 seeds) | dead foil: loses accuracy, no speedup, QAT dominates |
-| emb-int8 | int8 the encoder embedding table | -0.02 val / +0.01 test | flat, so kept as a size lever |
-| width cap | truncate long blocks before windowing | 97m-6 none 0.890 vs cap64 0.896 (1 seed) | speed/width lever, not accuracy |
-| band attention | chunked band attention, bit-identical weights | GPU 18.4 -> 24.6 pg/s (311m-10) | speed lever, same accuracy |
-| data efficiency | train on 125 -> 6,548 pages | 125 pages already 0.835 vs 0.902 full | policy learns from a few hundred pages |
-| few-shot on one page type | 25 -> 513 WCXB articles, from scratch vs from the shipped model | mini from shipped 0.918 -> 0.928 at 25, 0.956 at 513; base from scratch 0.948 at 25 (test) | a few dozen pages adapt the mini; start it from the shipped model |
-| embedding table (mini) | drop the encoder: embeddings + BiGRU + feats | test 0.9114 vs 0.9288 encoder (shipped seeds) | ~1.7 pt under at the CPU tier, so the mini artifact |
-| training objective (mini) | EMA 0.999 + neighbour smoothing + a page-level soft-F1 loss, vs BCE alone | val 0.8739 vs 0.8613 (9 and 3 seeds) | +1.3 pt val; the 0.3.0 mini (`docs/objective.md`) |
-| rank-128 table (mini) | factor the trained table to rank 128, no retraining | test 0.9114 vs 0.9122 full width (s2); table 34.6 MB vs 202.4 MB | -0.08 pt for a 5.8x smaller table; ships in 0.3.0 |
 
 ## Retraining on your own data
 
-The labelling policy is learned, not baked in, so htmlsift retrains on your own labels
-cheaply. A few hundred pages already learn a policy (see [Learns the policy
-fast](#learns-the-policy-fast)). Point a `Benchmark` at your pages and run a `finetune` spec.
+Because the labelling policy is learned rather than baked into rules, htmlsift retrains on your
+own labels cheaply (see [Learns the policy fast](#learns-the-policy-fast)). Point a `Benchmark` at
+your pages and run a `finetune` or `table` spec.
 
-The one thing you supply is per-line labels, and how you build them depends on what your
-gold looks like:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/daniel-en-ladder-dark.svg">
+  <img alt="Cross-lingual policy transfer: 0.4.0 htmlsift mini adapted on English DAnIEL pages and evaluated on 1,214 unseen Greek, Polish, Russian, and Chinese pages" src="docs/assets/daniel-en-ladder.svg">
+</picture>
+
+As a clean test of policy adaptation without language or site leakage, warm-starting `0.4.0`
+`mini` strictly on **English** DAnIEL pages (`experiments/daniel-en-ladder-neutral-mini.yaml`,
+board `daniel-en`, 3 seeds, int8; full table in [`results/daniel-en-ladder.md`](results/daniel-en-ladder.md))
+lifts 4-language macro ROUGE-L across all **1,214 unseen Greek, Polish, Russian, and Chinese pages**
+from `0.8539` to **`0.8867 ± 0.0026`** at 25 English pages (clearing `readability`'s `0.8826`),
+**`0.8999 ± 0.0003`** at 100 pages, and **`0.9157 ± 0.0012`** at 400 pages (beating `readability`
+on every unseen language simultaneously).
+
+The one input you supply is per-line labels, built one of two ways depending on your gold format:
 
 - **Element-level annotations** (your gold marks main-content DOM elements): reuse WMB's
-  DOM-provenance labeler in `vendors/wmb/adapter/blocks.py`. It renders the page once and
-  marks a line as main when one of its source elements is in your annotated set. Exact, no
-  matcher.
-- **Clean main-content text** (your gold is the extracted text, with no DOM): reuse the
-  WCXB and DAnIEL path in `vendors/shared/labeling.py`. It aligns your reference text to the
-  rendered blocks and hill-climbs to the word-F1 fixpoint.
+  DOM-provenance labeller in `vendors/wmb/adapter/blocks.py`. It renders the page once and marks a
+  line as main when one of its source elements is in your annotated set. Exact, no matcher.
+- **Clean main-content text** (your gold is extracted text, with no DOM): reuse the WCXB and
+  DAnIEL path in `vendors/shared/labeling.py`. It aligns your reference text to the rendered
+  blocks and hill-climbs to the word-F1 fixpoint.
 
-The per-board metric, split, and labelling contract are in
-[`docs/PROTOCOL.md`](docs/PROTOCOL.md). Run order and smoke commands are in
-[`docs/REPRODUCE.md`](docs/REPRODUCE.md).
+Per-board metric, split, and labelling contracts live in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Documentation
 
-- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): metric, splits, rendering and labelling per board.
-- [`docs/CLAIMS.md`](docs/CLAIMS.md): every published number and the command that regenerates it.
-- [`docs/REPRODUCE.md`](docs/REPRODUCE.md): corpus acquisition, environment, run order.
-- [`docs/LIMITS.md`](docs/LIMITS.md): scope, caveats and retractions.
-- [`docs/annotation-divergence.md`](docs/annotation-divergence.md): where the boards' labelling policies disagree.
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): metric, splits, rendering, and labelling per board.
+- [`docs/CLAIMS.md`](docs/CLAIMS.md): WMB/WCXB/DAnIEL sweep ledger, ceilings, floors, and regeneration commands.
+- [`docs/REPRODUCE.md`](docs/REPRODUCE.md): corpus acquisition, environment, and run order.
+- [`docs/LIMITS.md`](docs/LIMITS.md): scope limits, caveats, and retractions.
+- [`docs/annotation-divergence.md`](docs/annotation-divergence.md): where WMB and WCXB labelling policies disagree.
+- [`docs/divergence-examples.md`](docs/divergence-examples.md): concrete page-level divergence examples.
 - [`docs/objective.md`](docs/objective.md): the mini's objective changes and what each did.
 - [`docs/mini-error-groups.md`](docs/mini-error-groups.md): where the mini still fails, on WMB val.
 
 ## Scope & honesty
 
-The load-bearing caveats, in full in [`docs/LIMITS.md`](docs/LIMITS.md):
+The load-bearing caveats (full sweep caveats and retractions in [`docs/LIMITS.md`](docs/LIMITS.md)):
 
-- **CPU speed is the heuristic tier, not a speed claim.** On one host, in one container,
-  trafilatura takes ~1.3x mini's median time and resiliparse ~0.1x; another CPU moves the
-  ratios, so no absolute "faster than". The win is accuracy. The one speed claim is GPU
-  throughput against MinerU-HTML, above.
-- **The accuracy win is in-domain, not universal.** On WMB our models clear the heuristics
-  by a wide margin. Zero-shot on other annotation policies the margin shrinks: the 311m-10 arm
-  still edges every heuristic on WCXB and DAnIEL, while mini is ~0.6 pt behind trafilatura on
-  WCXB, ~0.2 pt ahead of readability on DAnIEL, and ahead of the rest. Full table under [Main content is a policy](#main-content-is-a-policy-not-a-fact).
-- **311m encoder depth is not decision-grade on test.** 311m-22 beats 311m-10 by 0.37,
-  inside the seed noise, so no depth claim either way. The 97m half is flat 6 → 12.
-- **The GPU claim is sustained throughput at near-equal accuracy** (F1 within ~0.2 pt), on one card type against
-  one competitor. Never the ~126x median-latency ratio, and never across cards or against a
-  CPU tool.
-- **No full-set WMB number.** Training uses 6,548 of 7,809; published full-set boards are
-  context only, every baseline re-run under this harness.
-- **WCXB has 139 dev/test duplicates**, used as-is; WMB's raw html carries the annotators'
-  selection marker, stripped from our input but visible to a competitor fed the raw page.
-
-Some claims from the R&D path are retracted and stay retracted (`docs/LIMITS.md`).
+- **CPU speed is the heuristic tier, not a raw speed claim.** On one host, in one container,
+  `trafilatura` takes ~1.3x `mini`'s median time and `resiliparse` ~0.1x; another CPU moves the
+  ratios, and pages over 32k tokens favour `trafilatura`. The win is zero-shot accuracy at the
+  heuristic speed tier.
+- **Full-set WMB applies only to zero-shot models.** `0.4.0` trains outside WMB (`neutral`), so
+  full-set WMB 7,809 is strictly zero-shot. Public WMB-trained research arms train on 6,548 of
+  7,809 and report test545 only (never full-set WMB).
+- **GPU comparisons note card differences.** `0.4.0 base` (`17.8 pg/s` full-pipeline, `29.8 pg/s`
+  model-only) was timed on `NVIDIA RTX PRO 4500 Blackwell`, whereas `MinerU-HTML v1.1`
+  (`1.16 pg/s`) was timed on RTX 4090. Never cite the batch-1 median-latency ratio as throughput
+  (whale pages over 8,192 tokens set sustained throughput), and never ratio model-only latency
+  against a whole-call baseline.
+- **Complex tables remain a GPU LLM strength.** On WMB 545 fine-grained, `MinerU-HTML 0.6B`
+  (`0.8256` overall) still leads on complex HTML tables (`table_edit` / `table_TEDS`) at ~15x
+  lower throughput.
+- **311m encoder depth is not decision-grade on WMB test.** `311m-22` beats `311m-10` by 0.37 on
+  test545, inside seed noise, so no depth claim is made either way; `97m` is flat from 6 to 12.
+- **WCXB has 139 dev/test duplicates**, used as-is; WMB's raw HTML carries the annotators'
+  selection marker (`mark-selected`), stripped from our input by `sanitize.py` but visible to a
+  competitor fed the raw page.
 
 ## License
 
-GPL-3.0-or-later. This repo imports `html2text` as the scorer (WMB's metric is defined
-against its output), which is acceptable here and only here: it is a reproduction harness,
-not a distributed library. That is the reason the pip package renders with lxml instead,
-and can be Apache-2.0.
+GPL-3.0-or-later. This repo imports `html2text` as the scorer (WMB's metric is defined against its
+output), which is acceptable here because this is a reproduction harness, not a distributed
+library. That is why the published `htmlsift` package renders with `lxml` instead and ships under
+Apache-2.0.
 
-The GPL covers this harness, not the models it produces. Trained weights are outputs, not
-a derivative of the code, so they carry no copyleft obligation: the published `base` and
-`mini` weights are **Apache-2.0** (matching the `htmlsift` package and its Hugging Face
-repo), and weights you train by retraining on your own data are yours to license as you
-choose.
+The GPL covers this harness, not the models it produces. Trained weights are outputs, not a
+derivative of the code, so they carry no copyleft obligation: the published `base` and `mini`
+weights are **Apache-2.0** (matching the `htmlsift` package and its Hugging Face release repo),
+and weights you train on your own data are yours to license as you choose.
 
 ## References
 
-- **WMB — WebMainBench.** The training benchmark; ROUGE-5 main-content metric.
+- **WMB (WebMainBench).** ROUGE-5 and fine-grained main-content benchmark.
   Liu et al., *Dripper: Token-Efficient Main HTML Extraction with a Lightweight LM*.
   [arXiv:2511.23119](https://arxiv.org/abs/2511.23119) ·
   [repo](https://github.com/opendatalab/WebMainBench)
-- **WCXB — Web Content Extraction Benchmark.** Foley, *WCXB: A Multi-Type Web Content
+- **WCXB (Web Content Extraction Benchmark).** Foley, *WCXB: A Multi-Type Web Content
   Extraction Benchmark*. [arXiv:2605.21097](https://arxiv.org/abs/2605.21097) ·
   [repo](https://github.com/Murrough-Foley/web-content-extraction-benchmark)
 - **DAnIEL.** Multilingual news corpus (Mutuvi et al.,

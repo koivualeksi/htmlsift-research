@@ -11,13 +11,39 @@ import textwrap
 
 OUT = os.path.dirname(os.path.abspath(__file__))
 
-# ---- palette (validated: dataviz six checks, light surface) ----
-GROUND, CARD, LINE, GRID = "#f1f3f5", "#ffffff", "#d7dbe0", "#e9ecef"
-INK, MUTED, FAINT = "#1b1f24", "#565d66", "#8a9199"
-BLUE, AMBER, PURPLE = "#3d6fb4", "#c17d11", "#6a4c9c"     # base / mini / 97m (blue+amber also = WMB/WCXB in annotation-example)
-GREEN, RED = "#15663c", "#b3261e"                          # keep / cost (status, never series)
-BLUE_T, AMBER_T, PURPLE_T = "#e3ebf6", "#f7ecd9", "#ebe4f3"
-GREEN_T, RED_T, GRAY_T = "#dcefe3", "#f6e3e1", "#e9ecef"
+# ---- palette (DESIGN.md: N1 Monochrome dark + validated light dataviz) ----
+THEMES = {
+    "light": {
+        "GROUND": "#f1f3f5", "CARD": "#ffffff", "LINE": "#d7dbe0", "GRID": "#e9ecef",
+        "INK": "#1b1f24", "MUTED": "#565d66", "FAINT": "#8a9199",
+        "BLUE": "#3d6fb4", "AMBER": "#a36609", "PURPLE": "#6a4c9c",
+        "GREEN": "#15663c", "RED": "#b3261e",
+        "BLUE_T": "#e3ebf6", "AMBER_T": "#f7ecd9", "PURPLE_T": "#ebe4f3",
+        "GREEN_T": "#dcefe3", "RED_T": "#f6e3e1", "GRAY_T": "#e9ecef",
+        "GREEN_S": "#9fceb7", "LINE_SOFT": "#ccd2d8", "STROKE_MUTED": "#b9c0c7",
+        "WIRE_LIGHT": "#cfd4d9", "WIRE_DARK": "#b9c0c7", "GRAYC": "#6b7480",
+    },
+    "dark": {
+        "GROUND": "#000000", "CARD": "#0e0e10", "LINE": "#26262a", "GRID": "#17171a",
+        "INK": "#ededef", "MUTED": "#94949e", "FAINT": "#7c7c86",
+        "BLUE": "#6ea8e5", "AMBER": "#d49b4b", "PURPLE": "#9e86cc",
+        "GREEN": "#3ca370", "RED": "#cf5b5b",
+        "BLUE_T": "#162230", "AMBER_T": "#292012", "PURPLE_T": "#211b2e",
+        "GREEN_T": "#11241b", "RED_T": "#2a1616", "GRAY_T": "#17171a",
+        "GREEN_S": "#265c42", "LINE_SOFT": "#2e2e34", "STROKE_MUTED": "#3a3a40",
+        "WIRE_LIGHT": "#26262a", "WIRE_DARK": "#3a3a40", "GRAYC": "#6e6e78",
+    },
+}
+THEME_SUFFIX = ""
+
+
+def set_theme(name):
+    global THEME_SUFFIX
+    globals().update(THEMES[name])
+    THEME_SUFFIX = "" if name == "light" else f"-{name}"
+
+
+set_theme("light")
 FONT = "'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"
 MONO = "'Cascadia Mono', 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace"
 
@@ -49,15 +75,17 @@ class SVG:
         self.b.append(s + "/>")
 
     def card(self, x, y, w, h):
-        self.rect(x, y, w, h, CARD, stroke=LINE, rx=10)
+        self.rect(x, y, w, h, CARD, stroke=LINE, rx=4)
 
-    def line(self, x1, y1, x2, y2, stroke=LINE, sw=1, dash=None, cap=None):
+    def line(self, x1, y1, x2, y2, stroke=None, sw=1, dash=None, cap=None):
+        stroke = LINE if stroke is None else stroke
         s = f'<line x1="{x1:g}" y1="{y1:g}" x2="{x2:g}" y2="{y2:g}" stroke="{stroke}" stroke-width="{sw}"'
         if dash: s += f' stroke-dasharray="{dash}"'
         if cap: s += f' stroke-linecap="{cap}"'
         self.b.append(s + "/>")
 
-    def circle(self, cx, cy, r, fill, stroke=CARD, sw=2):
+    def circle(self, cx, cy, r, fill, stroke=None, sw=2):
+        stroke = CARD if stroke is None else stroke
         self.b.append(f'<circle cx="{cx:g}" cy="{cy:g}" r="{r}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>')
 
     def poly(self, pts, stroke, sw=2, fill="none", dash=None, op=None):
@@ -74,7 +102,8 @@ class SVG:
     def path(self, d, stroke, sw=2, fill="none"):
         self.b.append(f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>')
 
-    def text(self, x, y, s, size=12, fill=INK, anchor="start", weight=None, mono=False, ls=None, italic=False):
+    def text(self, x, y, s, size=12, fill=None, anchor="start", weight=None, mono=False, ls=None, italic=False):
+        fill = INK if fill is None else fill
         a = f'<text x="{x:g}" y="{y:g}" font-size="{size}" fill="{fill}"'
         if anchor != "start": a += f' text-anchor="{anchor}"'
         if weight: a += f' font-weight="{weight}"'
@@ -97,17 +126,18 @@ class SVG:
 
     def pill(self, x, y, s, fill, text, size=10.5, pad=9, h=20, stroke=None):
         w = tw(s, size, bold=True) + 2 * pad
-        self.rect(x, y, w, h, fill, rx=h / 2, stroke=stroke)
+        self.rect(x, y, w, h, fill, rx=4, stroke=stroke)
         self.text(x + w / 2, y + h / 2 + size * 0.36, s, size, text, "middle", 700)
         return w
 
-    def check(self, x, y, color=GREEN):
-        self.path(f"M{x - 6},{y} l4,5 l9,-11", color, 2.4)
+    def check(self, x, y, color=None):
+        self.path(f"M{x - 6},{y} l4,5 l9,-11", GREEN if color is None else color, 2.4)
 
-    def cross(self, x, y, color="#b9c0c7"):
-        self.path(f"M{x - 5},{y - 5} l10,10 M{x + 5},{y - 5} l-10,10", color, 2.2)
+    def cross(self, x, y, color=None):
+        self.path(f"M{x - 5},{y - 5} l10,10 M{x + 5},{y - 5} l-10,10", STROKE_MUTED if color is None else color, 2.2)
 
-    def arrow(self, x1, y1, x2, y2, color=MUTED, sw=1.5):
+    def arrow(self, x1, y1, x2, y2, color=None, sw=1.5):
+        color = MUTED if color is None else color
         self.line(x1, y1, x2, y2, color, sw)
         ang = math.atan2(y2 - y1, x2 - x1)
         for d in (0.5, -0.5):
@@ -159,9 +189,10 @@ class SVG:
             self.b[3] = self.b[3].replace(f'height="{self.h - 1:g}"', f'height="{h - 1:g}"')
             self.h = h
         self.b.append("</svg>")
-        with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
+        out_name = f"{name[:-4]}{THEME_SUFFIX}.svg" if THEME_SUFFIX and name.endswith(".svg") else name
+        with open(os.path.join(OUT, out_name), "w", encoding="utf-8") as f:
             f.write("\n".join(self.b))
-        print("wrote", name, f"{self.w}x{self.h}")
+        print("wrote", out_name, f"{self.w}x{self.h}")
 
 
 def legend(s, x, y, items, size=11, gap=18):
@@ -218,15 +249,15 @@ def concept():
         h = 34
         x = 56 + depth * 18
         w = 328 - depth * 18
-        fill, stroke = (GREEN_T, "#9fceb7") if lab == "keep" else (GRAY_T, "#ccd2d8")
+        fill, stroke = (GREEN_T, GREEN_S) if lab == "keep" else (GRAY_T, LINE_SOFT)
         if depth:
-            s.path(f"M{x - 10},{ry - 6} L{x - 10},{ry + h / 2} L{x - 2},{ry + h / 2}", "#ccd2d8", 1)
-        s.rect(x, ry, w, h, fill, stroke=stroke, rx=7)
+            s.path(f"M{x - 10},{ry - 6} L{x - 10},{ry + h / 2} L{x - 2},{ry + h / 2}", LINE_SOFT, 1)
+        s.rect(x, ry, w, h, fill, stroke=stroke, rx=4)
         s.text(x + 12, ry + 22, tag, 11, GREEN if lab == "keep" else FAINT, mono=True)
         s.text(x + 12 + tw(tag, 11, mono=True) + 8, ry + 22, txt, 11, INK if lab == "keep" else MUTED, mono=True)
         pw = 44 if lab == "keep" else 48
         s.pill(x + w - pw - 8, ry + 8, "IN" if lab == "keep" else "OUT", GREEN if lab == "keep" else CARD,
-               CARD if lab == "keep" else MUTED, 9.5, 9, 18, stroke=None if lab == "keep" else "#b9c0c7")
+               CARD if lab == "keep" else MUTED, 9.5, 9, 18, stroke=None if lab == "keep" else STROKE_MUTED)
         ry += h + 8
     s.text(56, top + hh - 14, "the annotation unit is the element", 10.5, MUTED, italic=True)
 
@@ -246,8 +277,8 @@ def concept():
     ry = top + 62
     for txt, lab, mixed in rows:
         h = 46 if mixed else 34
-        fill, stroke = (GREEN_T, "#9fceb7") if lab == "keep" else (GRAY_T, "#ccd2d8")
-        s.rect(lx + 16, ry, lw - 32, h, fill, stroke=stroke, rx=7)
+        fill, stroke = (GREEN_T, GREEN_S) if lab == "keep" else (GRAY_T, LINE_SOFT)
+        s.rect(lx + 16, ry, lw - 32, h, fill, stroke=stroke, rx=4)
         if mixed:
             s.text(lx + 28, ry + 15, "MIXED LINE: one verdict for both", 8.5, RED, ls=0.6, weight=700)
             s.rich(lx + 28, ry + 34, [("Downloads opened this week. ", INK, None, True), ("Subscribe now", RED, None, True)], 11)
@@ -255,7 +286,7 @@ def concept():
             s.text(lx + 28, ry + 22, txt, 11, INK if lab == "keep" else MUTED, mono=True)
         pw = 44 if lab == "keep" else 48
         s.pill(lx + lw - 16 - pw - 8, ry + 8, "IN" if lab == "keep" else "OUT", GREEN if lab == "keep" else CARD,
-               CARD if lab == "keep" else MUTED, 9.5, 9, 18, stroke=None if lab == "keep" else "#b9c0c7")
+               CARD if lab == "keep" else MUTED, 9.5, 9, 18, stroke=None if lab == "keep" else STROKE_MUTED)
         ry += h + 8
     s.text(lx + 16, top + hh - 14, "the annotation unit is the line; every line knows its DOM elements", 10.5, MUTED, italic=True)
 
@@ -268,8 +299,8 @@ def concept():
     s.text(74, cy + 28, "Lower gold ceiling", 13.5, INK, weight=700)
     s.text(56, cy + 48, "WMB oracle: the best ROUGE-5 F1 any selection can reach.", 11, MUTED)
     s.line(56, cy + 60, 454, cy + 60, GRID)
-    s.text(190, cy + 80, "test545", 10, FAINT, ls=0.5, mono=True)
-    s.text(340, cy + 80, "val732", 10, FAINT, ls=0.5, mono=True)
+    s.text(190, cy + 80, "WMB (545 pg)", 10, FAINT, ls=0.5, mono=True)
+    s.text(340, cy + 80, "WMB (732 pg)", 10, FAINT, ls=0.5, mono=True)
     s.text(56, cy + 104, "element labels", 11.5, MUTED)
     s.text(190, cy + 104, "1.000", 12, MUTED, mono=True)
     s.text(340, cy + 104, "1.000", 12, MUTED, mono=True)
@@ -282,8 +313,8 @@ def concept():
     s.text(524, cy + 28, "Fewer predictions to classify", 13.5, INK, weight=700)
     s.text(506, cy + 48, "Blocks per page: content-bearing elements vs rendered lines.", 11, MUTED)
     s.line(506, cy + 60, 904, cy + 60, GRID)
-    s.text(640, cy + 80, "test545", 10, FAINT, ls=0.5, mono=True)
-    s.text(790, cy + 80, "val732", 10, FAINT, ls=0.5, mono=True)
+    s.text(640, cy + 80, "WMB (545 pg)", 10, FAINT, ls=0.5, mono=True)
+    s.text(790, cy + 80, "WMB (732 pg)", 10, FAINT, ls=0.5, mono=True)
     s.text(506, cy + 104, "element labels", 11.5, MUTED)
     s.text(640, cy + 104, "369", 12, MUTED, mono=True)
     s.text(790, cy + 104, "366", 12, MUTED, mono=True)
@@ -292,7 +323,7 @@ def concept():
     s.rich(790, cy + 130, [("211", INK, 700, True), ("  -42%", GREEN, 700, True)], 12)
 
     s.footer(cy + ch + 30, "One unit end to end.",
-             "The line the model scores is the line the label names and the line the serializer writes back; a mixed line costs under 1 point of ceiling on test.",
+             "The line the model scores is the line the label names and the line the serializer writes back; a mixed line costs 0.9 to 2.3 points of oracle ceiling.",
              "source: docs/CLAIMS.md (WMB oracle ceilings, n=544 / 732); block counts per page as measured for README-outline (add the command to CLAIMS)")
     s.save("concept.svg")
 
@@ -334,7 +365,7 @@ def signals():
         ("LLM extractor", "generates the page", None,
          [("check", ""), ("check", ""), ("check", "")]),
         ("htmlsift base", "encoder, 10 layers", BLUE,
-         [("check", "markdown markers"), ("check", "fine-tuned encoder"), ("check", "encoder attention + BiGRU")]),
+         [("check", "33 structural features"), ("check", "fine-tuned encoder"), ("check", "encoder attention + BiGRU")]),
         ("htmlsift mini", "embedding table, no encoder", AMBER,
          [("check", "33 structural features"), ("check", "frozen token table"), ("check", "BiGRU")]),
     ]
@@ -343,16 +374,16 @@ def signals():
         y = mt + 50 + i * rowh          # y = top edge of the row's content band
         if color:
             # the tint is the full row band minus a 2px surface gap to its neighbour
-            s.rect(48, y - 6, 864, rowh - 2, BLUE_T if color == BLUE else AMBER_T, rx=7, op=0.7)
+            s.rect(48, y - 6, 864, rowh - 2, BLUE_T if color == BLUE else AMBER_T, rx=4, op=0.7)
         s.text(64, y + 16, name, 12.5, INK, weight=700)
         s.text(64, y + 32, sub, 10, FAINT)
         for cx, (kind, note) in zip(cols, cells):
             if kind == "check":
-                s.check(cx, y + 14, GREEN if color else "#1a8f4f")
+                s.check(cx, y + 14, GREEN)
             elif kind == "cross":
                 s.cross(cx, y + 12)
             else:
-                s.path(f"M{cx - 7},{y + 12} l14,0", "#c17d11", 3)
+                s.path(f"M{cx - 7},{y + 12} l14,0", AMBER, 3)
             if note:
                 s.text(cx, y + 33, note, 9.5, MUTED if color else FAINT, "middle", mono=bool(color))
         if i < len(rows) - 1 and not (color and rows[i + 1][2]):
@@ -397,21 +428,21 @@ def architecture():
     bullets(x + 14, b0 + 144, ["granite tokenizer", "offsets map tokens", "  to lines"], lh=16)
     s.line(x + 14, b0 + 192, x + w - 14, b0 + 192, GRID)
     s.text(x + 14, b0 + 216, "features", 13, INK, weight=700)
-    bullets(x + 14, b0 + 238, ["33 columns: tag flags,", "  depth, link, length", ("mini only", AMBER)], lh=16)
+    bullets(x + 14, b0 + 238, ["33 columns: tag flags,", "  depth, link, length", "both tiers"], lh=16)
 
     def lane(key, color, tint, title, sub, items):
         y = lane_y[key]
         x, w = cols[1]
-        s.rect(x, y, w, lane_h, tint, rx=10)
+        s.rect(x, y, w, lane_h, tint, rx=4)
         s.rect(x, y, 6, lane_h, color, rx=3)
         s.text(x + 20, y + 28, title, 13, INK, weight=700)
         s.text(x + 20 + tw(title, 13, True) + 8, y + 28, sub, 10.5, color, weight=600)
         bullets(x + 20, y + 52, items)
 
     lane("base", BLUE, BLUE_T, "base", "encoder",
-         ["granite-311m, 10 of 22 layers, fp32", "whole page in one 8,192-token window", "tokens attend across the page", "fine-tuned on WMB, text only"])
+         ["granite-311m, 10 of 22 layers, fp32", "whole page in one 8,192-token window", "tokens attend across the page", "neutral-trained, + 33 features"])
     lane("mini", AMBER, AMBER_T, "mini", "embedding table",
-         ["the backbone's token table, rank 128", "262,152 x 128, int8: 34.6 MB", "a lookup, no attention, frozen", "+ 33 structural features per line"])
+         ["the backbone's token table, rank 128", "262,152 x 128, int8 mmap: ~35 MB", "a lookup, no attention, frozen", "+ 33 structural features per line"])
 
     x, w = cols[2]
     for key in ("base", "mini"):
@@ -419,14 +450,14 @@ def architecture():
         s.card(x, y, w, lane_h)
         s.text(x + 14, y + 28, "mean-pool", 13, INK, weight=700)
         bullets(x + 14, y + 52, [f"one {128 if key == 'mini' else 768}-d vector", "  per line"] +
-                ([("+ 33 features", AMBER), ("= 161-d", AMBER)] if key == "mini" else ["no features"]))
+                ([("+ 33 features", AMBER), ("= 161-d", AMBER)] if key == "mini" else [("+ 33 features", BLUE), ("= 801-d", BLUE)]))
 
     x, w = cols[3]
     for key in ("base", "mini"):
         y = lane_y[key]
         s.card(x, y, w, lane_h)
         s.text(x + 14, y + 28, "BiGRU", 13, INK, weight=700)
-        bullets(x + 14, y + 52, ["over all lines", "hidden 256", "keep if p >= 0.5"])
+        bullets(x + 14, y + 52, ["over all lines", "hidden 256", "keep if p > 0.5"])
 
     x, w = cols[4]
     for key in ("base", "mini"):
@@ -442,23 +473,24 @@ def architecture():
 
     s.footer(lane_y["mini"] + lane_h + 30, "No token-by-token decode.",
              "One forward pass (or one table lookup) and one recurrent sweep per page, then a threshold.",
-             "source: core/model.py, core/quant.py, htmlsift.core.features, export/infer.py, docs/PROTOCOL.md; 34.6 MB = mini-table-int8.onnx at HF tag v0.3.0")
+             "source: core/model.py, core/quant.py, htmlsift.core.features, export/infer.py, docs/PROTOCOL.md; v0.4.0 neutral-trained bundles")
     s.save("architecture.svg")
 
 
 # =====================================================================================
-# 4. tiers.svg -- what you install
+# 4. tiers.svg -- what you install (0.4.0)
 # =====================================================================================
 def tiers():
-    s = SVG(516)
-    y0 = s.frame("Two tiers of the same model family",
-                 "mini runs without torch on any CPU; base is the accuracy flagship and runs on a GPU. Every number is this repo's own run.")
+    s = SVG(540)
+    y0 = s.frame("Two tiers of the same model family (0.4.0)",
+                 ["Both models train on a benchmark-neutral web corpus, so every public board below is zero-shot.",
+                  "mini runs torch-free on any CPU; base is the accuracy flagship and runs on GPU."])
     top = y0 + 10
-    W, H = 430, 316
+    W, H = 430, 336
 
     def tier(x, color, tint, name, sub, spec, nums, note):
         s.card(x, top, W, H)
-        s.rect(x, top, W, 56, tint, rx=10)
+        s.rect(x, top, W, 56, tint, rx=4)
         s.rect(x, top + 46, W, 10, tint)
         s.text(x + 20, top + 34, name, 18, INK, weight=700)
         s.text(x + 20 + tw(name, 18, True) + 10, top + 34, sub, 11.5, color, weight=600)
@@ -472,36 +504,38 @@ def tiers():
             yy += 22
         s.line(x + 20, yy - 6, x + W - 20, yy - 6, GRID)
         yy += 14
-        s.text(x + 20, yy, "F1 ON THE TEST FOLDS", 9.5, FAINT, weight=700, ls=0.6)
+        s.text(x + 20, yy, "ZERO-SHOT SCORES (0.4.0)", 9.5, FAINT, weight=700, ls=0.6)
         yy += 24
         for board, val, tag in nums:
             s.text(x + 20, yy, board, 11.5, MUTED)
-            s.text(x + 218, yy, val, 12.5, INK, weight=700, mono=True)
-            s.text(x + 292, yy, tag, 10, FAINT)
-            yy += 21
+            s.text(x + 216, yy, val, 12.5, INK, weight=700, mono=True)
+            s.text(x + 284, yy, tag, 10, FAINT)
+            yy += 22
         if note:
             s.text(x + 20, top + H - 14, note, 9.5, FAINT, italic=True)
 
     tier(40, AMBER, AMBER_T, "mini", "default install, torch-free",
-         [("WHAT", "rank-128 int8 embedding table + BiGRU head, ONNX", None),
-          ("SIZE", "34.6 MB + 2.6 MB", None),
+         [("WHAT", "rank-128 int8 mmap table + BiGRU, ONNX", None),
+          ("SIZE", "~43 MB download", "~35 MB mmap table; ~200 MB RAM loaded (~275 MB steady)"),
           ("RUNTIME", "onnxruntime, tokenizers, lxml, numpy", None),
-          ("SPEED", "CPU 32.9 ms / page median", "i7-6820HQ, 2 vCPU / 4 GB container, single thread, 544 pages")],
-         [("WMB test545, ROUGE-5", "0.9114", "in-domain, shipped s2"),
-          ("WCXB test511, word-F1", "0.8529", "zero-shot, shipped s2"),
-          ("DAnIEL 1,689, ROUGE-L", "0.8925", "zero-shot, shipped s2")],
+          ("SPEED", "CPU ~33 ms / page (~30 pg/s)", "1 thread, 2 vCPU / 4 GB container (Intel i7-6820HQ)")],
+         [("WMB 7,809, ROUGE-5", "0.8463", "+20.6 vs trafilatura"),
+          ("WMB 545, fine-grained", "0.6322", "text .767 · code .817"),
+          ("WCXB Test, word-F1", "0.8680", "Dev 0.8526 (n=1,497)"),
+          ("DAnIEL, ROUGE-L", "0.8576", "5 langs, macro")],
          "")
     tier(490, BLUE, BLUE_T, "base", "full install, torch",
-         [("WHAT", "granite-311m encoder, 10 of 22 layers, fine-tuned", None),
-          ("SIZE", "~1.0 GB fp32 checkpoint", None),
+         [("WHAT", "granite-311m, 10 of 22 layers + 33 feats", None),
+          ("SIZE", "~1.0 GB fp32 checkpoint", "self-contained bundle; no backbone download"),
           ("RUNTIME", "+ torch, transformers", None),
-          ("SPEED", "GPU 24.6 pages / s, full pipeline", "RTX 4090, band attention; 7.4 ms p50 batch-1, model only")],
-         [("WMB test545, ROUGE-5", "0.9288", "in-domain, shipped s1"),
-          ("WCXB test511, word-F1", "0.8633", "zero-shot, 311m-10 arm *"),
-          ("DAnIEL 1,689, ROUGE-L", "0.9175", "zero-shot, 311m-10 arm *")],
-         "* the research arm's 3-seed mean; the shipped seed is not yet scored here")
+          ("SPEED", "GPU 17.8 pg/s full pipeline", "29.8 pg/s model-only, RTX PRO 4500 Blackwell (band)")],
+         [("WMB 7,809, ROUGE-5", "0.8650", "1.3 pt under Dripper"),
+          ("WMB 545, fine-grained", "0.6544", "text .775 · TEDS .626"),
+          ("WCXB Test, word-F1", "0.8736", "Dev 0.8549 (n=1,497)"),
+          ("DAnIEL, ROUGE-L", "0.8615", "5 langs, macro")],
+         "")
 
-    s.b.append("<!-- source: docs/CLAIMS.md (delivered models through the package; 311m-10 arm from results/generalization.md), results/speed-wmb.md (mini 0.3.0, 2 vCPU / 4 GB container); GPU: results/throughput-wmb.md (311m-10, RTX 4090) -->")
+    s.b.append("<!-- source: htmlsift 0.4.0 zero-shot eval (WMB 7,809 / 545, WCXB Dev/Test, DAnIEL 1,689); CPU speed 2 vCPU / 4 GB container (i7-6820HQ); GPU speed RTX PRO 4500 Blackwell (WMB test545) -->")
     s.end_y = top + H
     s.save("tiers.svg")
 
@@ -524,24 +558,25 @@ def annotation_example():
         s.text(x + 66, top + 17, url, 8.5, FAINT, mono=True)
         s.rect(x + 16, top + 34, W - 32, 22, GRID, rx=4)
         for i in range(5):
-            s.rect(x + 28 + i * 56, top + 42, 36, 6, "#cfd4d9", rx=3)
+            s.rect(x + 28 + i * 56, top + 42, 36, 6, WIRE_LIGHT, rx=2)
         by = top + 70
-        s.rect(x + 16, by, 200, 12, "#b9c0c7", rx=3)
-        for i, w in enumerate([390, 380, 360, 220]):
-            s.rect(x + 16, by + 24 + i * 12, w, 6, "#cfd4d9", rx=3)
         blurb_box = (x + 10, by - 6, W - 20, 78)
         gy = by + 88
+        grid_box = (x + 10, gy - 6, W - 20, 160)
+        both_box = (x + 10, by - 6, W - 20, gy - by + 160)
+        box = {"blurb": blurb_box, "grid": grid_box, "both": both_box}[keep]
+        s.rect(*box, tint, rx=4)
+        s.rect(x + 16, by, 200, 12, WIRE_DARK, rx=2)
+        for i, w in enumerate([390, 380, 360, 220]):
+            s.rect(x + 16, by + 24 + i * 12, w, 6, WIRE_LIGHT, rx=2)
         for r in range(2):
             for c in range(4):
                 cx, cy = x + 16 + c * 100, gy + r * 74
                 s.rect(cx, cy, 90, 44, GRID, rx=4)
-                s.rect(cx, cy + 50, 60, 6, "#cfd4d9", rx=3)
-                s.rect(cx + 66, cy + 50, 24, 6, "#b9c0c7", rx=3)
-        grid_box = (x + 10, gy - 6, W - 20, 160)
+                s.rect(cx, cy + 50, 60, 6, WIRE_LIGHT, rx=2)
+                s.rect(cx + 66, cy + 50, 24, 6, WIRE_DARK, rx=2)
         s.rect(x + 16, top + H - 26, W - 32, 14, GRID, rx=4)
-        both_box = (x + 10, by - 6, W - 20, gy - by + 160)
-        box = {"blurb": blurb_box, "grid": grid_box, "both": both_box}[keep]
-        s.rect(*box, tint, stroke=color, rx=6, sw=2, op=0.85)
+        s.rect(*box, "none", stroke=color, rx=4, sw=2)
         s.pill(box[0] + box[2] - 92, box[1] + 8, "kept as main", color, CARD, 9.5, 8, 18)
         s.pill(x + 16, top + H + 10, board, color, CARD, 10.5, 9, 20)
         s.text(x + 16 + (72 if board == "WCXB" else 66), top + H + 24, ptype, 11, MUTED)
@@ -593,7 +628,7 @@ def divergence():
         err = math.sqrt(a[1] ** 2 + b[1] ** 2) * 100
         sig = abs(gap) > err and abs(gap) >= 1  # sub-1-pt gaps are not decision-grade (CLAUDE.md section 6)
         loud = sig and gap > 3
-        color = RED if loud else ("#6b7480" if sig else "#c3c9cf")
+        color = RED if loud else (GRAYC if sig else WIRE_DARK)
         s.text(56, y + 4, t, 12.5, INK if sig else MUTED, weight=700 if loud else None)
         s.text(56 + tw(t, 12.5, loud) + 8, y + 4, f"n={n}", 10, FAINT, mono=True)
         x0, x1 = x_of(0), x_of(gap)
@@ -641,7 +676,7 @@ def layer_cut():
                   "Frozen screen (best-epoch) against the fine-tuned encoder (epoch-mean, §6)."])
     top, H = y0 + 12, 400
     s.card(40, top, 880, H)
-    px0, px1, py0, py1 = 110, 880, top + 30, top + H - 56
+    px0, px1, py0, py1 = 110, 860, top + 30, top + H - 56
     lo, hi = 0.835, 0.910
     y_of = lambda v: py1 - (v - lo) / (hi - lo) * (py1 - py0)
     x_of = lambda L: px0 + L / 22 * (px1 - px0)
@@ -716,7 +751,7 @@ LADDERS = [  # label, color, [(mean, std)] per PAGES, best-epoch val732, 3 seeds
      [(0.8349, 0.0060), (0.8614, 0.0037), (0.8690, 0.0034), (0.8829, 0.0032), (0.8887, 0.0029), (0.8972, 0.0017), (0.9024, 0.0035)]),
     ("97m encoder, 6 layers, int8 QAT", PURPLE,
      [(0.8060, 0.0074), (0.8362, 0.0037), (0.8479, 0.0070), (0.8620, 0.0025), (0.8743, 0.0014), (0.8799, 0.0008), (0.8821, 0.0030)]),
-    ("311m table + features (0.2.x mini)", AMBER,
+    ("311m table + features (no encoder)", AMBER,
      [(0.7188, 0.0407), (0.7820, 0.0023), (0.8053, 0.0063), (0.8243, 0.0078), (0.8406, 0.0014), (0.8528, 0.0030), (0.8597, 0.0024)]),
 ]
 FLOOR_VAL, CEIL_VAL = 0.6337, 0.9772   # docs/CLAIMS.md, the package's pruner
@@ -729,7 +764,7 @@ def data_efficiency():
                  "WMB val732 ROUGE-5 F1 as the training set grows. Stratified nested prefixes of the 6,548-page train split; 3 seeds, best-epoch, mean ± std.")
     top, H = y0 + 12, 380
     s.card(40, top, 880, H)
-    px0, px1, py0, py1 = 110, 880, top + 30, top + H - 56
+    px0, px1, py0, py1 = 110, 860, top + 30, top + H - 56
     lo, hi = 0.60, 1.0
     y_of = lambda v: py1 - (v - lo) / (hi - lo) * (py1 - py0)
     yaxis(s, px0, px1, y_of, [0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00])
@@ -774,57 +809,61 @@ def data_efficiency():
             s.text(cx0 + j * step + step / 2, y, f"{m:.3f}", 11, INK, "middle", mono=True)
 
     s.footer(gy + gh + 30, "Most of the gain arrives in the first few hundred pages.",
-             "With 125 pages the 311m encoder already clears the select-all floor by 20 points and 500 pages come within 3.3 of the full pool. The 97m needs about 4x the pages for the same score, and the no-encoder table needs the whole pool to reach what the 311m has at 250. The table line is the 0.2.x mini's recipe; on the full pool the 0.3.0 mini (rank-128 table) scores 0.870, against 0.861 for the 0.2.x mini (shipped seeds, through the package).",
+             "With 125 pages the 311m encoder already clears the select-all floor by 20 points and 500 pages come within 3.3 of the full pool. The 97m needs about 4x the pages for the same score, and the no-encoder table needs the whole pool to reach what the 311m has at 250.",
              "source: results/wmb-finetune.md, results/wmb-finetune-qat.md, results/wmb-frozen.md (training-set size, val best-epoch); floor and ceiling docs/CLAIMS.md")
     s.save("data-efficiency.svg")
 
 
 # =====================================================================================
-# 9. cpu_speed_accuracy.svg -- one row per tool, two bars
+# 9. cpu_speed_accuracy.svg -- one row per tool, two bars (0.4.0 zero-shot WMB 7,809)
 # =====================================================================================
-# results/speed-wmb.md (2 vCPU / 4 GB container): (median ms, mean ms, F1); htmlsift = mini 0.3.0, shipped seed s2
-SPEED = [("htmlsift mini", 32.9, 69.8, 0.9114, AMBER), ("readability", 31.1, 57.1, 0.8016, "#6b7480"),
-         ("trafilatura", 44.0, 99.6, 0.7525, "#6b7480"), ("resiliparse", 2.2, 5.5, 0.7135, "#6b7480")]
+# WMB full 7,809 ROUGE-5 (zero-shot) + results/speed-wmb.md (2 vCPU / 4 GB container, 1 thread):
+# (name, median ms, mean ms, WMB 7,809 ROUGE-5, color_key)
+SPEED = [("htmlsift mini", 32.9, 69.8, 0.8463, "AMBER"), ("readability", 31.1, 57.1, 0.6543, "GRAYC"),
+         ("trafilatura", 44.0, 99.6, 0.6402, "GRAYC"), ("resiliparse", 2.2, 5.5, 0.6290, "GRAYC")]
 SIZE_DEP = [("<1k", 140, 2.2), ("1k-4k", 248, 1.8), ("4k-16k", 120, 1.5), ("16k-32k", 21, 1.4), (">32k", 15, 0.9)]
-FLOOR_TEST, CEIL_TEST = 0.7147, 0.9914   # docs/CLAIMS.md, the package's pruner
+DRIPPER_WMB_ALL = 0.8779  # GPU 0.6B LLM reference on full WMB 7,809
 
 
 def cpu_speed_accuracy():
     s = SVG(616)
-    y0 = s.frame("htmlsift mini vs heuristic extractors",
-                 ["WMB test545, 544 pages, one thread in a 2 vCPU / 4 GB container (Intel i7-6820HQ). Extraction only,",
-                  "methods timed page by page in rotating order; htmlsift = the 0.3.0 mini, shipped seed s2, through the package."])
+    y0 = s.frame("htmlsift mini vs heuristic extractors (zero-shot)",
+                 ["WebMainBench full 7,809 ROUGE-5 (zero-shot) vs one-thread CPU speed (2 vCPU / 4 GB container, Intel i7-6820HQ).",
+                  "htmlsift = 0.4.0 mini (neutral-trained); timing measured page by page in rotating order on WMB test545."])
     top = y0 + 12
     rowh = 58
     main_h = 4 * rowh + 70
     s.card(40, top, 880, main_h)
     # column geometry
-    fx0, fx1 = 230, 540      # F1 bars
+    fx0, fx1 = 210, 550      # F1 bars
     tx0, tx1 = 640, 880      # time bars
-    flo, fhi = 0.60, 1.0
+    flo, fhi = 0.55, 0.92
     f_of = lambda v: fx0 + (v - flo) / (fhi - flo) * (fx1 - fx0)
     t_of = lambda ms: tx0 + ms / 50 * (tx1 - tx0)
-    s.text(fx0, top + 26, "ROUGE-5 F1", 10, FAINT, weight=700, ls=0.6)
+    s.text(fx0, top + 26, "WMB 7,809 ROUGE-5 (ZERO-SHOT)", 10, FAINT, weight=700, ls=0.6)
     s.text(fx1, top + 26, "higher is better", 9.5, FAINT, "end")
     s.text(tx0, top + 26, "MEDIAN MS PER PAGE", 10, FAINT, weight=700, ls=0.6)
     s.text(tx1, top + 26, "lower is better", 9.5, FAINT, "end")
-    for i, (name, p50, mean, f1, color) in enumerate(SPEED):
+    for i, (name, p50, mean, f1, color_key) in enumerate(SPEED):
+        color = globals()[color_key]
         y = top + 44 + i * rowh + rowh / 2
         ours = name.startswith("htmlsift")
         s.text(56, y + 4, name, 12.5, INK, weight=700 if ours else None)
         # F1 bar
         s.rect(f_of(flo), y - 9, f_of(f1) - f_of(flo), 18, color, rx=4)
-        s.text(f_of(f1) + 8, y + 4, f"{f1:.3f}", 11, INK, "start", 700 if ours else None, mono=True)
+        if ours:
+            s.text(f_of(f1) - 8, y + 4, f"{f1:.4f}", 11, CARD, "end", 700, mono=True)
+        else:
+            s.text(f_of(f1) + 8, y + 4, f"{f1:.4f}", 11, INK, "start", None, mono=True)
         # time bar
         s.rect(tx0, y - 9, t_of(p50) - tx0, 18, color, rx=4)
         s.text(t_of(p50) + 8, y + 4, f"{p50:.1f} ms", 11, INK, "start", 700 if ours else None, mono=True)
         s.text(tx1, y + 18, f"mean {mean:.1f} ms", 9.5, FAINT, "end", mono=True)
-    # floor / ceiling markers on the F1 column
+    # GPU 0.6B reference marker on the F1 column
     yb0, yb1 = top + 40, top + 44 + 4 * rowh - 6
-    for v, lab, c in ((FLOOR_TEST, f"select-all floor {FLOOR_TEST:.3f}", MUTED), (CEIL_TEST, f"oracle ceiling {CEIL_TEST:.3f}", GREEN)):
-        s.line(f_of(v), yb0, f_of(v), yb1, c, 1.2, dash="4 3")
-        s.text(f_of(v) - 6, yb1 + 14, lab, 9.5, c, "end", mono=True)
-    s.text(tx0, yb1 + 14, "one timing run per method", 9.5, FAINT)
+    s.line(f_of(DRIPPER_WMB_ALL), yb0, f_of(DRIPPER_WMB_ALL), yb1, BLUE, 1.3, dash="4 3")
+    s.text(f_of(DRIPPER_WMB_ALL) - 6, yb1 + 14, f"Dripper 0.6B (GPU) {DRIPPER_WMB_ALL:.4f}", 9.5, BLUE, "end", mono=True)
+    s.text(tx0, yb1 + 14, "one timing run per method (test545)", 9.5, FAINT)
 
     # size dependence strip
     sy = top + main_h + 16
@@ -835,17 +874,245 @@ def cpu_speed_accuracy():
     cw = 150
     for i, (bucket, n, r) in enumerate(SIZE_DEP):
         x = 56 + i * cw + 40
-        col = AMBER if r > 1 else ("#9aa3ad" if r == 1 else "#6b7480")
-        s.rect(x, sy + 58, cw - 12, 26, AMBER_T if r > 1 else GRAY_T, rx=6)
+        s.rect(x, sy + 58, cw - 12, 26, AMBER_T if r > 1 else GRAY_T, rx=4)
         s.text(x + 10, sy + 76, f"{bucket} tokens", 10, MUTED, mono=True)
         s.text(x + cw - 22, sy + 76, f"{r:.1f}x", 12, INK, "end", 700, mono=True)
         s.text(x + 10, sy + 94, f"n = {n}", 9, FAINT, mono=True)
 
-    s.footer(sy + strip_h + 20, "15.9 F1 points over trafilatura, in a similar speed tier.",
-             "",
-             "source: results/speed-wmb.md (mini 0.3.0 = 311m-table-bigru-fABC-nb1-pf4-ema0.999-r128_s2 bundle through the package, "
-             "one-run timing); trafilatura 2.2.0, readability-lxml 0.9, resiliparse 1.0.9; docs/CLAIMS.md")
+    s.footer(sy + strip_h + 20, "20.6 ROUGE-5 points over trafilatura zero-shot, at heuristic speed.",
+             "Within 3.2 points of the 0.6B GPU model Dripper while running on one CPU core.",
+             "source: WMB full 7,809 zero-shot eval (htmlsift 0.4.0 mini @ 954f6d0, fresh HTML2TextWrapper) + results/speed-wmb.md (2 vCPU / 4 GB container)")
     s.save("cpu_speed_accuracy.svg")
+
+
+# =====================================================================================
+# 9b. neutral-ladder.svg -- 0.4.0 neutral_v2 adaptation ladder (results/neutral-ladders.md)
+# =====================================================================================
+# (label, color_key, [(pages, f1), ...]) -- mini int8, 1 seed per rung, rung 0 = zero-shot
+NEUTRAL_CURVES = [
+    ("WCXB Documentation", "GREEN", [(0, 0.9393), (25, 0.9495), (50, 0.9513)]),
+    ("WCXB Article", "BLUE", [(0, 0.9280), (25, 0.9422), (50, 0.9470), (100, 0.9540)]),
+    ("WMB (test545)", "PURPLE", [(0, 0.8875), (25, 0.8899), (50, 0.8880), (100, 0.8938)]),
+    ("WCXB Forum", "AMBER", [(0, 0.8200), (25, 0.8860), (50, 0.8566), (75, 0.8631)]),
+    ("WCXB Service", "GRAYC", [(0, 0.8168), (25, 0.8240), (50, 0.8260), (75, 0.8269), (100, 0.8207)]),
+]
+NEUTRAL_GRID = [  # board, mini (0, 25, 50, 75/100, full), base (0, 25, 50, 75/100, full)
+    ("WCXB Article",       ("0.928", "0.942", "0.947", "0.954", "0.956"), ("0.929", "0.945", "0.953", "0.955", "0.964")),
+    ("WCXB Documentation", ("0.939", "0.950", "0.951", "—",     "0.951"), ("0.959", "0.956", "0.957", "—",     "0.954")),
+    ("WCXB Forum",         ("0.820", "0.886", "0.857", "0.863", "0.866"), ("0.806", "0.877", "0.872", "0.886", "0.876")),
+    ("WMB (test545)",      ("0.888", "0.890", "0.888", "0.894", "—"),     ("0.892", "0.901", "0.910", "0.906", "—")),
+]
+
+
+def neutral_ladder():
+    s = SVG(690)
+    y0 = s.frame("Adapting 0.4.0 mini to a target policy",
+                 ["Fine-tuning from the shipped neutral-v2 mini model on 25 to 100 labelled pages (held-out test F1, threshold 0.5).",
+                  "Rung 0 is zero-shot; one seed per rung (indicative)."])
+    top, H = y0 + 12, 330
+    s.card(40, top, 880, H)
+    px0, px1, py0, py1 = 110, 860, top + 36, top + H - 52
+    lo, hi = 0.78, 0.98
+    y_of = lambda v: py1 - (v - lo) / (hi - lo) * (py1 - py0)
+    x_of = lambda n: px0 + (n / 100.0) * (px1 - px0)
+    yaxis(s, px0, px1, y_of, [0.80, 0.84, 0.88, 0.92, 0.96])
+    for n in (0, 25, 50, 75, 100):
+        s.text(x_of(n), py1 + 18, f"{n}" + (" (zero-shot)" if n == 0 else ""), 10.5, FAINT, "middle")
+    s.text((px0 + px1) / 2, py1 + 38, "labelled training pages from target policy", 11, MUTED, "middle")
+
+    # trafilatura WCXB Article reference line
+    s.line(px0, y_of(0.937), px1, y_of(0.937), RED, 1.1, dash="4 3")
+    s.text(px1, y_of(0.937) - 5, "trafilatura on WCXB Article  0.937", 9.5, RED, "end", mono=True)
+
+    for label, ckey, pts in NEUTRAL_CURVES:
+        color = globals()[ckey]
+        xy = [(x_of(n), y_of(v)) for n, v in pts]
+        s.poly(xy, color, 2.2)
+        for x, y in xy:
+            s.circle(x, y, 4.2, color)
+        lx, ly = xy[-1]
+        dy = -8 if label == "WCXB Documentation" else (4 if label != "WCXB Service" else 6)
+        s.text(lx + 8, ly + dy, f"{pts[-1][1]:.3f}", 10, INK, "start", 700 if ckey in ("BLUE", "AMBER") else None, mono=True)
+
+    legend(s, px0, top + 22, [(l, globals()[c], "line") for l, c, _ in NEUTRAL_CURVES], size=10.5, gap=14)
+
+    # compact value grid for mini + base
+    gy = top + H + 16
+    gh = 26 * (len(NEUTRAL_GRID) + 1) + 20
+    s.card(40, gy, 880, gh)
+    s.text(56, gy + 24, "test F1 (mini int8 / base)", 10, FAINT, weight=700, ls=0.5)
+    cols = ["0 (zero-shot)", "25", "50", "75 / 100", "full"]
+    cx0 = 260
+    step = (900 - cx0) / len(cols)
+    for j, c in enumerate(cols):
+        s.text(cx0 + j * step + step / 2, gy + 24, c, 10, FAINT, "middle", 700, mono=True)
+    s.line(56, gy + 32, 904, gy + 32, GRID)
+    for i, (board, mvals, bvals) in enumerate(NEUTRAL_GRID):
+        y = gy + 56 + i * 26
+        s.text(56, y, board, 11, INK, weight=600)
+        for j, (mv, bv) in enumerate(zip(mvals, bvals)):
+            s.text(cx0 + j * step + step / 2, y, f"{mv} / {bv}", 10.5, INK, "middle", mono=True)
+
+    s.footer(gy + gh + 30, "25 to 50 pages shift the model onto a new policy.",
+             "On WCXB Articles, mini clears trafilatura (0.937) at 25 pages (0.942) and reaches 0.954 by 100 pages; WCXB Forum jumps +6.6 points at 25 pages.",
+             "source: results/neutral-ladders.md (neutral_v2_bal_s0_r128 mini int8 and neutral_v2 311m-10-fABC_s0 base, 1 seed per rung)")
+    s.save("neutral-ladder.svg")
+
+
+# =====================================================================================
+# 9c. wcxb-article-ladder.svg -- controlled 3-seed WCXB Article adaptation ladder
+# =====================================================================================
+# source: results/wcxb-article-ladder.md (test n=257, 155 unseen sites, word-F1 @ 0.5)
+# + results/heuristics-wcxb-article.md (trafilatura 0.9370, readability 0.9280)
+WCXB_RUNGS = [0, 25, 50, 100, 200, 400, 513]
+WCXB_LADDER_SERIES = [
+    # (label, color_key, style, [(rung_idx, mean, std), ...])
+    ("mini, warm-start (3 seeds)", "AMBER", "solid", [
+        (0, 0.9176, 0.0), (1, 0.9275, 0.0010), (2, 0.9401, 0.0015),
+        (3, 0.9444, 0.0029), (4, 0.9483, 0.0012), (5, 0.9537, 0.0039), (6, 0.9562, 0.0008),
+    ]),
+    ("mini, from scratch (3 seeds)", "GRAYC", "dash", [
+        (1, 0.8974, 0.0032), (2, 0.9147, 0.0070), (3, 0.9168, 0.0031),
+        (4, 0.9291, 0.0045), (5, 0.9479, 0.0008), (6, 0.9513, 0.0016),
+    ]),
+]
+
+
+def wcxb_article_ladder():
+    s = SVG(620)
+    y0 = s.frame("Adapting htmlsift mini to a target policy",
+                 ["WCXB Article held-out test word-F1 (n = 257; 155 from unseen sites; threshold 0.5; 3 seeds, mean ± std).",
+                  "Warm-start begins from the WMB-trained 0.3.0 checkpoint; both arms are int8 CPU mini."])
+    top, H = y0 + 12, 340
+    s.card(40, top, 880, H)
+    px0, px1, py0, py1 = 104, 836, top + 46, top + H - 56
+    lo, hi = 0.88, 0.97
+    y_of = lambda v: py1 - (v - lo) / (hi - lo) * (py1 - py0)
+    x_of = lambda idx: px0 + (idx / (len(WCXB_RUNGS) - 1)) * (px1 - px0)
+
+    yaxis(s, px0, px1, y_of, [0.88, 0.90, 0.92, 0.94, 0.96])
+    for idx, n in enumerate(WCXB_RUNGS):
+        lbl = "0 (zero-shot)" if n == 0 else ("513 (full)" if n == 513 else str(n))
+        s.text(x_of(idx), py1 + 20, lbl, 10.5, FAINT, "middle", mono=(n not in (0, 513)))
+    s.text((px0 + px1) / 2, py1 + 42, "labelled training articles from target policy", 11, MUTED, "middle")
+
+    # trafilatura baseline (curves are well above 0.95 at x=513, so right-side label has ample space)
+    s.line(px0, y_of(0.9370), px1, y_of(0.9370), RED, 1.3, dash="5 4")
+    s.text(px1 - 4, y_of(0.9370) + 14, "trafilatura (no training)  0.937", 10, RED, "end", mono=True)
+
+    # Shaded ±1 std bands
+    for label, ckey, style, pts in WCXB_LADDER_SERIES:
+        color = globals()[ckey]
+        band_pts = [(idx, m, sd) for idx, m, sd in pts if sd > 0]
+        if pts[0][0] == 0:
+            band_pts = [pts[0]] + band_pts
+        up = [(x_of(idx), y_of(m + sd)) for idx, m, sd in band_pts]
+        dn = [(x_of(idx), y_of(m - sd)) for idx, m, sd in reversed(band_pts)]
+        s.polygon(up + dn, color, 0.16 if style == "solid" else 0.11)
+
+    # Curves + markers + clean value labels
+    for label, ckey, style, pts in WCXB_LADDER_SERIES:
+        color = globals()[ckey]
+        xy = [(x_of(idx), y_of(m)) for idx, m, _ in pts]
+        if style == "solid":
+            s.poly(xy, color, 2.5)
+            for x, y in xy:
+                s.circle(x, y, 4.5, color)
+            # Label key milestones directly above the warm-start curve
+            for idx, m, _ in pts:
+                if idx in (0, 2, 3, 6):
+                    dx = 10 if idx == 6 else (8 if idx == 0 else 0)
+                    dy = 4 if idx == 6 else (-10 if idx != 0 else 16)
+                    anc = "start" if idx in (0, 6) else "middle"
+                    s.text(x_of(idx) + dx, y_of(m) + dy, f"{m:.3f}", 10.5,
+                           INK if idx == 6 else color, anc, 700, mono=True)
+        else:
+            s.poly(xy, color, 1.9, dash="5 3")
+            for x, y in xy:
+                s.circle(x, y, 4.0, CARD, stroke=color, sw=1.8)
+            s.text(x_of(1), y_of(pts[0][1]) + 16, f"{pts[0][1]:.3f}", 10, MUTED, "middle", mono=True)
+            s.text(x_of(6) + 10, y_of(pts[-1][1]) + 4, f"{pts[-1][1]:.3f}", 10.5, MUTED, "start", mono=True)
+
+    legend(s, px0, top + 24, [
+        ("htmlsift mini, warm-start (3 seeds)", AMBER, "line"),
+        ("htmlsift mini, from scratch (3 seeds)", GRAYC, "dash"),
+        ("trafilatura baseline", RED, "dash"),
+    ], size=10.5, gap=22)
+
+    s.footer(top + H + 26, "50 labelled pages clear trafilatura; most gains arrive by 100–200 pages.",
+             "Warm-started mini beats from-scratch at every rung (0.940 at 50 pages vs 0.937) and holds on the 155 unseen sites. From 0.4.0 neutral mini (0.928), 25 pages reach 0.942 and 100 reach 0.954.",
+             "source: results/wcxb-article-ladder.md (test n=257, 3 seeds), results/heuristics-wcxb-article.md, results/neutral-ladders.md")
+    s.save("wcxb-article-ladder.svg")
+
+
+# =====================================================================================
+# 9d. daniel-en-ladder.svg -- 0.4.0 mini cross-lingual policy transfer (EN -> el/pl/ru/zh)
+# =====================================================================================
+# source: experiments/daniel-en-ladder-neutral-mini.yaml (3 seeds, int8, n=1,214 test)
+# + results/heuristics-daniel.md (4-lang macro over el/pl/ru/zh)
+DANIEL_EN_RUNGS = [0, 25, 50, 100, 200, 400]
+DANIEL_EN_PTS = [
+    (0, 0.8539, 0.0),
+    (1, 0.8867, 0.0026),
+    (2, 0.8930, 0.0042),
+    (3, 0.8999, 0.0003),
+    (4, 0.9076, 0.0008),
+    (5, 0.9157, 0.0012),
+]
+
+
+def daniel_en_ladder():
+    s = SVG(620)
+    y0 = s.frame("Cross-lingual policy transfer on 25 to 400 English pages",
+                 ["0.4.0 htmlsift mini (int8) adapted on English DAnIEL pages only, scored on 1,214 unseen el / pl / ru / zh pages.",
+                  "4-language macro ROUGE-L F1 across Greek, Polish, Russian, and Chinese (3 seeds, mean ± std)."])
+    top, H = y0 + 12, 340
+    s.card(40, top, 880, H)
+    px0, px1, py0, py1 = 104, 836, top + 46, top + H - 56
+    lo, hi = 0.80, 0.93
+    y_of = lambda v: py1 - (v - lo) / (hi - lo) * (py1 - py0)
+    x_of = lambda idx: px0 + (idx / (len(DANIEL_EN_RUNGS) - 1)) * (px1 - px0)
+
+    yaxis(s, px0, px1, y_of, [0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.92])
+    for idx, n in enumerate(DANIEL_EN_RUNGS):
+        lbl = "0 (zero-shot)" if n == 0 else ("400 (all EN)" if n == 400 else str(n))
+        s.text(x_of(idx), py1 + 20, lbl, 10.5, FAINT, "middle", mono=(n not in (0, 400)))
+    s.text((px0 + px1) / 2, py1 + 42, "labelled English training pages (evaluated strictly on unseen el / pl / ru / zh)", 11, MUTED, "middle")
+
+    # Heuristic baselines (4-lang el/pl/ru/zh macro)
+    s.line(px0, y_of(0.8826), px1, y_of(0.8826), RED, 1.3, dash="5 4")
+    s.text(px1 - 4, y_of(0.8826) + 14, "readability (no training)  0.883", 10, RED, "end", mono=True)
+    s.line(px0, y_of(0.8104), px1, y_of(0.8104), GRAYC, 1.2, dash="5 4")
+    s.text(px1 - 4, y_of(0.8104) - 6, "trafilatura (no training)  0.810", 10, MUTED, "end", mono=True)
+
+    # Shaded ±1 std band
+    up = [(x_of(idx), y_of(m + sd)) for idx, m, sd in DANIEL_EN_PTS]
+    dn = [(x_of(idx), y_of(m - sd)) for idx, m, sd in reversed(DANIEL_EN_PTS)]
+    s.polygon(up + dn, AMBER, 0.18)
+
+    # Curve + markers + crisp value labels
+    xy = [(x_of(idx), y_of(m)) for idx, m, _ in DANIEL_EN_PTS]
+    s.poly(xy, AMBER, 2.6)
+    for x, y in xy:
+        s.circle(x, y, 4.6, AMBER)
+    for idx, m, _ in DANIEL_EN_PTS:
+        if idx == 0:
+            s.text(x_of(idx) + 10, y_of(m) + 14, f"{m:.3f}", 10.5, AMBER, "start", 700, mono=True)
+        elif idx == 5:
+            s.text(x_of(idx) + 10, y_of(m) + 4, f"{m:.3f}", 10.5, INK, "start", 700, mono=True)
+        else:
+            s.text(x_of(idx), y_of(m) - 11, f"{m:.3f}", 10.5, AMBER, "middle", 700, mono=True)
+
+    legend(s, px0, top + 24, [
+        ("htmlsift mini 0.4.0 (3 seeds, ±1 std)", AMBER, "line"),
+        ("readability (4-lang macro)", RED, "dash"),
+        ("trafilatura (4-lang macro)", GRAYC, "dash"),
+    ], size=10.5, gap=22)
+
+    s.footer(top + H + 26, "25 English pages clear readability across four unseen scripts.",
+             "Zero non-English labels: Greek (+6.3), Polish (+4.5), Russian (+10.7), and Chinese (+3.2) all climb together to 0.916 macro F1 at 400 pages (3-seed std <= 0.004).",
+             "source: results/daniel-en-ladder.md (experiments/daniel-en-ladder-neutral-mini.yaml, 15 runs, 3 seeds, int8) + results/heuristics-daniel.md (4-lang el/pl/ru/zh macro)")
+    s.save("daniel-en-ladder.svg")
 
 
 # =====================================================================================
@@ -957,35 +1224,36 @@ def daniel_lolo():
 # =====================================================================================
 # 12. gpu_speed_accuracy_full.svg / gpu_speed_accuracy_lite.svg -- sustained throughput vs MinerU-HTML v1.1
 # =====================================================================================
-GRAYC = "#6b7480"                                  # competitor gray (matches the SPEED baselines)
-# (label, sustained pages/s full pipeline, ratio vs MinerU or "", F1, colour, band-outline).
+# (label, sustained pages/s full pipeline, ratio vs MinerU or "", F1, colour key, band-outline).
 # Throughput is one seed-0 run (results/throughput-wmb.md); F1 of 311m-10 is the delivered base
 # (s1, docs/CLAIMS.md), of 97m-6-qat the 3-seed predict ledger.
-GPU_MINERU = ("MinerU-HTML v1.1", 1.16, "", 0.9306, GRAYC, False)
+GPU_MINERU = ("MinerU-HTML v1.1", 1.16, "", 0.9306, "GRAYC", False)
 GPU_RESEARCH = [GPU_MINERU,
-                ("htmlsift 311m-10", 18.4, "16×", 0.9288, BLUE, False),
-                ("311m-10 + band", 24.6, "21×", 0.9288, BLUE, True),
-                ("htmlsift 97m-6-qat", 30.2, "26×", 0.9256, PURPLE, False)]
-GPU_PKG = [GPU_MINERU,
-           ("htmlsift 311m-10 (band)", 24.6, "21×", 0.9288, BLUE, False)]
+                ("htmlsift 311m-10", 18.4, "16×", 0.9288, "BLUE", False),
+                ("311m-10 + band", 24.6, "21×", 0.9288, "BLUE", True),
+                ("htmlsift 97m-6-qat", 30.2, "26×", 0.9256, "PURPLE", False)]
+GPU_PKG = [("MinerU-HTML / Dripper 0.6B", 1.16, "", 0.8779, "GRAYC", False),
+           ("htmlsift base 0.4.0 (band)", 17.8, "15×", 0.8650, "BLUE", False)]
 GPU_SOURCE = ("source: results/throughput-wmb.md, results/dripper-wmb.md (RTX 4090, seed-0 keeper); "
               "F1 base = delivered s1 docs/CLAIMS.md, 97m-6-qat = 3-seed predict ledger results/generalization.md")
+GPU_SOURCE_LITE = ("source: docs/CLAIMS.md, results/throughput-wmb-base-040.md (htmlsift 0.4.0 base @ 954f6d0 on WMB 7,809 zero-shot; "
+                   "GPU throughput on RTX PRO 4500 Blackwell, WMB test545); Dripper 0.6B WMB 7,809 ROUGE-5 + MinerU-HTML v1.1 RTX 4090 throughput")
 GPU_F1_NOTE_FULL = "base shipped seed s1; 97m-6-qat 3-seed mean; MinerU one run"
-GPU_F1_NOTE_LITE = "base shipped seed s1; MinerU one run"
+GPU_F1_NOTE_LITE = "WMB 7,809 ROUGE-5 (base is zero-shot)"
 # one (lead, rest) per green-box pointer; lead is bold, rest muted
-GPU_FOOT_LITE = [("21x faster than MinerU-HTML v1.1 at near-equal accuracy, within 0.2 F1 pt.", "")]
+GPU_FOOT_LITE = [("15x faster than MinerU-HTML v1.1 full-pipeline, within 1.3 ROUGE-5 points zero-shot.", "")]
 GPU_FOOT_FULL = [("311m-10 + band: 21x faster than MinerU-HTML v1.1 at near-equal accuracy, within 0.2 F1 pt.", ""),
                  ("97m-6-qat: 26x faster, within 0.5 F1 pt.", "")]
 
 
-def _gpu_cut(fname, subtitle, rows, foots, f1_note):
+def _gpu_cut(fname, subtitle, rows, foots, f1_note, axis_label="sustained pages / s (full pipeline, RTX 4090)", source=GPU_SOURCE):
     s = SVG(620)
     y0 = s.frame("htmlsift base vs MinerU-HTML v1.1", subtitle)
     top = y0 + 12
     rowh = 48
     card_h = 54 + len(rows) * rowh + 42
     s.card(40, top, 880, card_h)
-    bx0, bx1, ax = 250, 740, 34
+    bx0, bx1, ax = 270, 740, 34
     t_of = lambda p: bx0 + p / ax * (bx1 - bx0)
     plot_top = top + 54
     axis_y = plot_top + len(rows) * rowh
@@ -995,10 +1263,11 @@ def _gpu_cut(fname, subtitle, rows, foots, f1_note):
     for p in (0, 10, 20, 30):
         s.line(t_of(p), plot_top, t_of(p), axis_y, GRID, 1)
         s.text(t_of(p), axis_y + 18, str(p), 10, FAINT, "middle", mono=True)
-    s.text((bx0 + bx1) / 2, axis_y + 36, "sustained pages / s (full pipeline, RTX 4090)", 10.5, MUTED, "middle")
-    for i, (lab, pps, rat, f1, color, dashed) in enumerate(rows):
+    s.text((bx0 + bx1) / 2, axis_y + 36, axis_label, 10.5, MUTED, "middle")
+    for i, (lab, pps, rat, f1, color_key, dashed) in enumerate(rows):
+        color = globals()[color_key]
         y = plot_top + i * rowh + rowh / 2
-        ours = color != GRAYC
+        ours = color_key != "GRAYC"
         s.text(56, y + 4, lab, 12.5, INK, weight=700 if ours else None)
         w = max(t_of(pps) - bx0, 2)
         if dashed:                                 # band = same weights, drawn as an outline
@@ -1011,7 +1280,7 @@ def _gpu_cut(fname, subtitle, rows, foots, f1_note):
         s.text(904, y + 4, f"F1 {f1:.4f}", 11, MUTED, "end", mono=True)
     fy = top + card_h + 30
     for j, (lead, rest) in enumerate(foots):
-        s.footer(fy + j * 24, lead, rest, GPU_SOURCE if j == len(foots) - 1 else "")
+        s.footer(fy + j * 24, lead, rest, source if j == len(foots) - 1 else "")
     s.save(fname)
 
 
@@ -1023,12 +1292,16 @@ def gpu_speed_accuracy_full():
 
 def gpu_speed_accuracy_lite():
     _gpu_cut("gpu_speed_accuracy_lite.svg",
-             "WMB test545, RTX 4090. Shipped model (311m-10, band attention) against MinerU-HTML v1.1.",
-             GPU_PKG, GPU_FOOT_LITE, GPU_F1_NOTE_LITE)
+             "0.4.0 base (311m-10-fABC, band attention, RTX PRO 4500 Blackwell) vs MinerU-HTML v1.1 (RTX 4090) on WMB test545.",
+             GPU_PKG, GPU_FOOT_LITE, GPU_F1_NOTE_LITE,
+             axis_label="sustained pages / s (full pipeline; base 29.8 pg/s model-only)",
+             source=GPU_SOURCE_LITE)
 
 
 if __name__ == "__main__":
-    for fn in (concept, signals, architecture, tiers, annotation_example, divergence, layer_cut,
-               data_efficiency, cpu_speed_accuracy, cross_board, daniel_lolo,
-               gpu_speed_accuracy_full, gpu_speed_accuracy_lite):
-        fn()
+    for theme in ("light", "dark"):
+        set_theme(theme)
+        for fn in (concept, signals, architecture, tiers, annotation_example, divergence, layer_cut,
+                   data_efficiency, cpu_speed_accuracy, neutral_ladder, wcxb_article_ladder, daniel_en_ladder,
+                   cross_board, daniel_lolo, gpu_speed_accuracy_full, gpu_speed_accuracy_lite):
+            fn()

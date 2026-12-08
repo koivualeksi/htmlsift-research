@@ -20,11 +20,14 @@ runs and drives this loop; each board's data and val metric reach it through tha
 board's `Benchmark` (`vendors/<board>/adapter/benchmark.py`)
 (`REPRODUCE.md`).
 
-**Delivered models.** A claim about a delivered model (the 0.3.0 mini, `base`, the 0.2.x mini) is
-its one shipped seed run through the `htmlsift` package, never a seed mean. WMB takes the
-package's `output="html"` through WMB's own html2text (below); DAnIEL and WCXB take its
-`output="text"` as-is into their vendored scorers (DAnIEL macro over its five languages, WCXB
-per-page word-F1). Seed means are kept for research arms that are not delivered.
+**Delivered models.** A claim about a delivered model (`0.4.0` `mini`/`base`, `0.3.0` `mini`/`base`,
+`0.2.x` `mini`) is its one shipped seed run through the `htmlsift` package, never a seed mean.
+For `0.4.0`, both models train on the private benchmark-neutral `neutral` corpus, so every public
+board (including full-set WMB 7,809 and WMB 545 fine-grained) is strictly zero-shot. WMB takes the
+package's `output="html"` through WMB's own html2text (below; WMB 545 fine-grained takes
+`output="markdown"`); DAnIEL and WCXB take `output="text"` as-is into their vendored scorers
+(DAnIEL macro over its five languages, WCXB per-page word-F1). Seed means are kept for research
+arms that are not delivered.
 
 ## WMB
 
@@ -105,19 +108,21 @@ nothing is dropped. The incremental score is cross-checked against the vendored
 benchmark is used as-is (upstream issues filed), `track_id` namespaces the split,
 and the board number is not de-contaminated. See `LIMITS.md`.
 
-## DAnIEL (appendix, eval-only)
+## DAnIEL (appendix, eval-only + transfer probes)
 
 Metric ROUGE-L against the `<p>`-derived gold, per language (el / en / pl / ru / zh),
-macro-mean. Eval-only, never trained on except the leave-one-language-out probe
-(`LIMITS.md`). Rendering is `htmlsift.core.render` with `render_hidden=False`. Labels are the
-word-F1-optimal block selection (align + hill-climb) built on the shared labeling
-primitives (`vendors/shared/`), scored to a frozen selection ceiling 0.9870. It carries
-the Chinese claim WMB cannot support (`LIMITS.md`).
+macro-mean. Eval-only, never trained on except the leave-one-language-out probe (`daniel`,
+`holdout`) and the cross-lingual policy-transfer ladder (`daniel-en`: 400 train / 75
+domain-disjoint val English pages -> 1,214 `el`/`pl`/`ru`/`zh` test pages; `LIMITS.md`).
+Rendering is `htmlsift.core.render` with `render_hidden=False`. Labels are the word-F1-optimal
+block selection (align + hill-climb) built on the shared labeling primitives (`vendors/shared/`),
+scored to a frozen selection ceiling 0.9870. It carries the Chinese claim WMB cannot support
+(`LIMITS.md`).
 
-## Features (table-embedding arm, board-agnostic)
+## Features (`mini` and `0.4.0 base`, board-agnostic)
 
-Structural columns concatenated at the BiGRU head input for the table-embedding
-arm. The manifest -- column order and group map -- is `htmlsift.core.features`;
+Structural columns concatenated at the BiGRU head input for the table-embedding arm (`mini`) and
+`0.4.0 base` (`311m-10-fABC`). The manifest -- column order and group map -- is `htmlsift.core.features`;
 computed post-hoc from `htmlsift.core.render.render_tree`'s `line_src` (the DOM elements behind
 each block), so no second parse and no renderer change. Booleans for presence;
 the two scalars z-scored on train-fold stats. Gathered on the same render by

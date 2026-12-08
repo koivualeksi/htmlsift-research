@@ -4,7 +4,7 @@
 <rect x="0.5" y="0.5" width="959" height="535" fill="none" stroke="#d7dbe0" stroke-width="1"/>
 <text x="40" y="46" font-size="22" fill="#1b1f24" font-weight="700">DAnIEL: train on four languages, score the fifth</text>
 <text x="40" y="70" font-size="13" fill="#565d66">Leave-one-language-out on the appendix board. 311m-10, 4 epochs, 3 seeds; ROUGE-L F1 on the held-out language against that language's oracle ceiling.</text>
-<rect x="40" y="104" width="880" height="336" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<rect x="40" y="104" width="880" height="336" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="56" y="130" font-size="9.5" fill="#8a9199" font-weight="700" letter-spacing="0.6">HELD-OUT LANGUAGE</text>
 <text x="330" y="130" font-size="9.5" fill="#8a9199" font-weight="700" letter-spacing="0.6">HELD-OUT F1</text>
 <text x="500" y="130" font-size="9.5" fill="#8a9199" font-weight="700" letter-spacing="0.6">ORACLE CEILING</text>

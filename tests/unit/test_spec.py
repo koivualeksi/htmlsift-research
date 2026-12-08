@@ -166,6 +166,17 @@ def test_finetune_rejects_table_key():
         S.Spec(name="x", recipe="finetune", board="wmb", fixed={"emb": "fp32"})
 
 
+def test_finetune_objective_keys():
+    with pytest.raises(ValueError, match="enc_lr must be"):
+        S.Spec(name="x", recipe="finetune", board="neutral", fixed={"enc_lr": 0})
+    with pytest.raises(ValueError, match="pos_weight must be"):
+        S.Spec(name="x", recipe="finetune", board="neutral", fixed={"pos_weight": 0})
+    with pytest.raises(ValueError, match="ema_warmup needs ema"):
+        S.Spec(name="x", recipe="finetune", board="neutral", fixed={"ema_warmup": True})
+    with pytest.raises(ValueError, match="grad_accum must be"):
+        S.Spec(name="x", recipe="finetune", board="neutral", fixed={"grad_accum": 0})
+
+
 def test_run_yaml_from_before_a_key_passes_check():
     # A run.yaml written before len_cap etc. existed ran with them off; re-running it
     # from that yaml must not fail on the missing keys.

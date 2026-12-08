@@ -17,6 +17,9 @@ import yaml
 DEFAULTS = {
     "finetune": {"model": "311m", "layers": 10, "head": "bigru", "feats": None, "cap": 0,
                  "hidden": 256, "epochs": 4, "steps": None, "init": None, "train_limit": None, "holdout": None,
+                 "enc_lr": None, "head_lr": None,
+                 "pos_weight": None, "smooth_weight": 0.0, "page_f1": 0.0,
+                 "ema": 0.0, "ema_warmup": False, "grad_accum": 1,
                  "qat_w8a8": False, "quant_eval": False,
                  "export_test": True, "keep": False},
     "table": {"model": "311m", "emb": "fp32", "head": "bigru", "feats": "ABC",
@@ -98,6 +101,27 @@ def check(cfg):
                                         or cfg.get("extra") is not None):
         raise ValueError(f"init must be a keeper path, and takes no extra pages; "
                          f"got {cfg['init']!r}")
+    if cfg["recipe"] == "finetune":
+        for lr_key in ("enc_lr", "head_lr"):
+            v = cfg.get(lr_key)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
+                raise ValueError(f"{lr_key} must be a positive number or None, got {v!r}")
+        pw = cfg.get("pos_weight")
+        if pw is not None and (isinstance(pw, bool) or not isinstance(pw, (int, float)) or pw <= 0):
+            raise ValueError(f"pos_weight must be a positive number or None, got {pw!r}")
+        if not (isinstance(cfg.get("smooth_weight", 0.0), (int, float)) and cfg.get("smooth_weight", 0.0) >= 0):
+            raise ValueError(f"smooth_weight must be >= 0, got {cfg.get('smooth_weight')!r}")
+        if not (isinstance(cfg.get("page_f1", 0.0), (int, float)) and cfg.get("page_f1", 0.0) >= 0):
+            raise ValueError(f"page_f1 must be >= 0, got {cfg.get('page_f1')!r}")
+        if not (isinstance(cfg.get("ema", 0.0), (int, float)) and 0 <= cfg.get("ema", 0.0) < 1):
+            raise ValueError(f"ema must be in [0, 1), got {cfg.get('ema')!r}")
+        if not isinstance(cfg.get("ema_warmup", False), bool):
+            raise ValueError(f"ema_warmup must be true or false, got {cfg.get('ema_warmup')!r}")
+        if cfg.get("ema_warmup", False) and not cfg.get("ema", 0.0):
+            raise ValueError("ema_warmup needs ema > 0")
+        ga = cfg.get("grad_accum", 1)
+        if not isinstance(ga, int) or isinstance(ga, bool) or ga < 1:
+            raise ValueError(f"grad_accum must be a positive int, got {ga!r}")
     if cfg["recipe"] == "table":
         if cfg["emb"] not in EMBS:
             raise ValueError(f"unknown emb {cfg['emb']!r}; one of {EMBS}")

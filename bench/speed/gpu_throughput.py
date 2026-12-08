@@ -25,9 +25,9 @@ import torch
 from transformers import AutoTokenizer
 
 from core.loader import resolve_ckpt
-from bench.speed.frontend import render_blocks       # inference render: html -> (root, blocks, src, feats)
-from core.model import build_encoder, build_head, pool, pool_page
-from core.training import train_page
+from bench.speed.frontend import build_feats_fn, render_blocks   # inference render: html -> (root, blocks, src, feats)
+from core.model import build_encoder, build_head, cat_feats, pool, pool_page
+from core.training import feature_dim, train_page
 from vendors.shared.arms import WINDOW
 from vendors.wmb.adapter import eval as wmb_eval
 
@@ -38,11 +38,9 @@ def build_encoder_head(ck, dev):
     """Raw encoder + head modules (not a per-page infer closure -- the batch needs the
     modules). Encoder arms only, run fp32: a QAT keeper's fp32 masters load unpatched (on a
     GPU int8 is no speedup -- a CPU/packaging lever, §7), so the honest GPU number is the fp32
-    forward. The keepers carry no features."""
+    forward."""
     if ck.get("kind") == "table":
         raise SystemExit("throughput is the encoder story; the table is bench/speed/cpu_compare.py")
-    if ck.get("feats"):
-        raise SystemExit("encoder keepers are text-only; no features on this path")
     enc = build_encoder(ck["model"], ck["layers"], device=dev)   # prints resolved dtype (§4)
     # A QAT keeper's fake-quant is in the forward, not the state -- QATW8A8Linear reuses
     # nn.Linear's params, so its fp32 masters load into a plain (unpatched) encoder. We do NOT
@@ -51,10 +49,43 @@ def build_encoder_head(ck, dev):
         print("note: qat keeper run as fp32 (int8 is a CPU lever; GPU measures the fp32 forward)",
               flush=True)
     enc.load_state_dict(ck["encoder"]); enc.eval()
-    head = build_head(ck.get("head", "bigru"), d_in=enc.config.hidden_size,
+    head = build_head(ck.get("head", "bigru"),
+                      d_in=enc.config.hidden_size + feature_dim(ck.get("feats")),
                       hidden=ck.get("hidden", 256)).to(dev)
     head.load_state_dict(ck["head_state"]); head.eval()
     return enc, head
+
+
+def load_bundle(bundle_ref, dev):
+    """Load a shipped `base` bundle ('base' for the pinned release, or a local directory)
+    -> (tok, enc, head, feats_fn, cap, label)."""
+    from transformers import AutoConfig
+    from htmlsift._artifacts import Manifest, resolve_bundle
+    from htmlsift.core.features import apply_zscore, collect_features
+    from htmlsift.core.tokenizer import FastTokenizer
+    from htmlsift.core.torch_infer import build_encoder as pkg_build_encoder, build_head as pkg_build_head
+    from htmlsift.loader import _zscore_from_manifest
+
+    local_dir = None if bundle_ref == "base" else bundle_ref
+    paths = resolve_bundle("base", local_dir=local_dir)
+    manifest = Manifest.from_file(paths["manifest"])
+    tok = FastTokenizer.from_file(paths["tokenizer"])
+    config = AutoConfig.from_pretrained(str(paths["config"].parent))
+    enc = pkg_build_encoder(config, device=dev)
+    head = pkg_build_head("bigru", d_in=enc.config.hidden_size + feature_dim(manifest.feats),
+                          hidden=manifest.hidden or 256).to(dev)
+    state = torch.load(paths["weights"], map_location=dev, weights_only=True)
+    enc.load_state_dict(state["encoder"]); enc.eval()
+    head.load_state_dict(state["head_state"]); head.eval()
+    feats_fn = None
+    if manifest.feats:
+        zscore = _zscore_from_manifest(manifest)
+        feats_fn = lambda lines, line_src: (
+            apply_zscore(collect_features(lines, line_src, manifest.feats), zscore)
+            if zscore is not None else collect_features(lines, line_src, manifest.feats)
+        )
+    label = f"base-bundle({manifest.feats or 'text'})"
+    return tok, enc, head, feats_fn, manifest.cap, label
 
 
 def encode_batch(enc, ids_list, dev, autocast):
@@ -89,6 +120,7 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--model", help="encoder keeper arm under wmb/ckpt/, e.g. 311m-10")
     g.add_argument("--ckpt", help="explicit ckpt (local path or repo-relative)")
+    g.add_argument("--bundle", help="shipped base bundle ('base' for pinned release, or local dir)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--fold", default="test", choices=["test", "val"])
     ap.add_argument("--device", default="cuda", choices=["cpu", "cuda"])
@@ -105,10 +137,17 @@ def main():
 
     dev = torch.device(args.device)
     autocast = dev.type == "cuda"
-    ref = args.ckpt or f"wmb/ckpt/{args.model}_s{args.seed}.pt"
-    ck = resolve_ckpt(ref, dev)
-    tok = AutoTokenizer.from_pretrained(ck["model"])
-    enc, head = build_encoder_head(ck, dev)
+    if args.bundle:
+        tok, enc, head, feats_fn, cap, ref = load_bundle(args.bundle, dev)
+        desc = ref
+    else:
+        ref = args.ckpt or f"wmb/ckpt/{args.model}_s{args.seed}.pt"
+        ck = resolve_ckpt(ref, dev)
+        tok = AutoTokenizer.from_pretrained(ck["model"])
+        enc, head = build_encoder_head(ck, dev)
+        feats_fn = build_feats_fn(ck)
+        cap = ck.get("cap", 0)
+        desc = f"{ref}: layers={ck['layers']} head={ck.get('head', 'bigru')} feats={ck.get('feats')} cap={cap}"
     if args.band:
         import htmlsift.core.band
         htmlsift.core.band.enable(enc)                                  # bit-identical (tests/gate/test_band)
@@ -116,10 +155,8 @@ def main():
     if args.compile:
         enc = torch.compile(enc, dynamic=True)
         print("compile: torch.compile(dynamic=True) enabled", flush=True)
-    cap = ck.get("cap", 0)
     card = torch.cuda.get_device_name(0) if dev.type == "cuda" else (platform.processor() or "cpu")
-    print(f"{ref}: layers={ck['layers']} head={ck.get('head', 'bigru')} cap={cap} | "
-          f"device={dev.type} card={card} batch={args.batch} max_tokens={args.max_tokens}",
+    print(f"{desc} | device={dev.type} card={card} batch={args.batch} max_tokens={args.max_tokens}",
           flush=True)
 
     items = wmb_eval.load_pages(wmb_eval.fold_ids(args.fold))
@@ -130,11 +167,11 @@ def main():
     # Stage 1 render (CPU, lxml) then stage 2 prep -- timed apart so both full-pipeline
     # and model-only fall out of one run. A page that renders to nothing is dropped.
     t = time.perf_counter()
-    rendered = [(tid, render_blocks(h, None)[1]) for tid, h in items]
+    rendered = [(tid, b, f) for tid, h in items for _, b, _, f in [render_blocks(h, feats_fn)]]
     render_ms = (time.perf_counter() - t) * 1e3
-    rendered = [(tid, b) for tid, b in rendered if b]
+    rendered = [(tid, b, f) for tid, b, f in rendered if b]
     t = time.perf_counter()
-    pages = [train_page(tok, tid, b, None, WINDOW, cap=cap) for tid, b in rendered]
+    pages = [train_page(tok, tid, b, None, WINDOW, cap=cap, feats=f) for tid, b, f in rendered]
     prep_ms = (time.perf_counter() - t) * 1e3
 
     long_ = [i for i, p in enumerate(pages) if len(p["ids"]) > WINDOW]
@@ -147,9 +184,14 @@ def main():
         for idx in plan:
             for k, h in zip(idx, encode_batch(enc, [pages[k]["ids"] for k in idx], dev, autocast)):
                 p = pages[k]
-                head(pool(h, p["members"], 0, len(p["members"]), 0)[None])   # discarded
+                x = pool(h, p["members"], 0, len(p["members"]), 0)
+                x = cat_feats(x, p.get("feats"), 0, len(p["members"]))
+                head(x[None])                                            # discarded
         for k in long_:                                        # over-window pages: per-page stitch
-            head(pool_page(enc, pages[k], dev, autocast)[None])
+            p = pages[k]
+            x = pool_page(enc, p, dev, autocast)
+            x = cat_feats(x, p.get("feats"), 0, len(p["members"]))
+            head(x[None])
 
     model_pass()                                               # warmup: cuda kernels, allocator
     if dev.type == "cuda": torch.cuda.synchronize()
@@ -164,7 +206,9 @@ def main():
     def one(p):
         if dev.type == "cuda": torch.cuda.synchronize()
         s = time.perf_counter()
-        head(pool_page(enc, p, dev, autocast)[None])
+        x = pool_page(enc, p, dev, autocast)
+        x = cat_feats(x, p.get("feats"), 0, len(p["members"]))
+        head(x[None])
         if dev.type == "cuda": torch.cuda.synchronize()
         return (time.perf_counter() - s) * 1e3
     for p in pages[:args.warmup]:
@@ -175,8 +219,10 @@ def main():
     full_pps = n / ((render_ms + prep_ms + model_ms) / 1e3)
     model_pps = n / (model_ms / 1e3)
     p50, p90 = lat[n // 2], lat[int(0.9 * n)]
-    arm = f"{args.model or args.ckpt}{' +band' if args.band else ''}"
-    cmd = (f"`python bench/speed/gpu_throughput.py --model {args.model or args.ckpt} "
+    arm_id = args.model or args.ckpt or args.bundle
+    arm = f"{arm_id}{' +band' if args.band else ''}"
+    flag = "--bundle" if args.bundle else ("--ckpt" if args.ckpt else "--model")
+    cmd = (f"`python bench/speed/gpu_throughput.py {flag} {arm_id} "
            f"--device {dev.type}{' --band' if args.band else ''}`")
     row = (f"| {arm} | {full_pps:.1f} | {model_pps:.1f} | {p50:.1f} | {p90:.1f} | "
            f"{render_ms / n:.1f} | {cmd} |")

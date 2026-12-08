@@ -85,6 +85,7 @@ def build_code_tar():
         tf.add(ROOT / "vendors", arcname="vendors", filter=keep)
         tf.add(ROOT / "trainers", arcname="trainers", filter=keep)
         tf.add(ROOT / "bench", arcname="bench", filter=keep)
+        tf.add(ROOT / "tools", arcname="tools", filter=keep)
         tf.add(ROOT / "experiments", arcname="experiments", filter=keep)
     blob = buf.getvalue()
     return blob, f"wmb-{hashlib.sha256(blob).hexdigest()[:8]}.tar.gz"
@@ -160,6 +161,12 @@ def launch(args):
         harness = (f"bench/accuracy/{args.bench}.py" if args.bench == "predict"
                    else f"bench/speed/{args.bench}.py")
         env_vars = {"ENTRY": f"{harness} {sweep}".strip(),
+                    "HF_MODELS_REPO": env_or_die("HF_MODELS_REPO")}
+    elif args.tool:
+        run_name = args.name or f"tool-{args.tool}-{runs.new_id()}"
+        max_runtime = args.max_runtime or "2h"
+        boards = args.boards or "neutral"
+        env_vars = {"ENTRY": f"tools/{args.tool}.py {sweep}".strip(),
                     "HF_MODELS_REPO": env_or_die("HF_MODELS_REPO")}
     elif args.dripper:
         # Dripper (bench/speed/gpu_dripper.py) on its OWN pod: route B boots vLLM's image (vLLM + torch
@@ -281,6 +288,8 @@ def main():
                     help="run a bench harness on the pod (bench/speed/<name>.py, or "
                          "bench/accuracy/predict.py) instead of a trainer; --args are that "
                          "harness's own args (--model ... --device cuda)")
+    ap.add_argument("--tool", help="run tools/<name>.py on the pod (with --args and optional --boards)")
+    ap.add_argument("--boards", default=None, help="comma-separated boards to build for --tool (default: neutral)")
     ap.add_argument("--dripper", action="store_true",
                     help="run Dripper (bench/speed/gpu_dripper.py) on its own vLLM-image pod (route B); "
                          "--args are gpu_dripper.py's own args (--device cuda [--fold ...])")
@@ -302,8 +311,8 @@ def main():
               + (f", pod {q['podId']}" if q.get("podId") else "")
               + (f", failed: {q['failureReason']}" if q.get("failureReason") else ""))
         return
-    if sum(map(bool, (args.spec, args.bench, args.dripper))) != 1:
-        ap.error("exactly one of --spec, --bench or --dripper is required")
+    if sum(map(bool, (args.spec, args.bench, args.tool, args.dripper))) != 1:
+        ap.error("exactly one of --spec, --bench, --tool or --dripper is required")
     if args.smoke and not args.spec:
         ap.error("--smoke trains a spec")
     launch(args)
