@@ -104,8 +104,22 @@ trafilatura is level or ahead. Giving ORT more threads while pinning trafilatura
 the §7 landmine; the comparison is fair only at an equal core budget, which is why the
 harness pins a low thread count. Threading is a latency lever, not a speed win.
 
+**`0.4.0` trains on a private benchmark-neutral corpus; public-board sweeps stay WMB/WCXB.**
+`0.4.0` `base` (`311m-10-fABC`, `neutral_v2`) and `mini` (single-teacher distilled on `neutral` +
+`neutral-distill`, rank-128 mmap `.npy` table + split stateful ONNX head) never see WMB, WCXB, or
+DAnIEL during training, so all public-board scores for `0.4.0` — including full-set WMB 7,809 and
+WMB 545 fine-grained — are strictly zero-shot (`CLAIMS.md`). Because `vendors/neutral/` holds
+private third-party HTML, reproducing the exact `0.4.0` release weights requires access to that
+dataset; all public-board architecture, objective, data-efficiency, and adaptation studies remain
+fully reproducible from published sources.
+
+**Complex HTML tables remain a GPU LLM strength.** On WMB 545 fine-grained (`output="markdown"`,
+`USE_LLM=true`), `0.4.0 base` (`0.6544`) and `mini` (`0.6322`) clear every CPU heuristic
+(`magic-html` 0.4996, `trafilatura` 0.4013) but trail `MinerU-HTML 0.6B` (`0.8256`), with the
+largest gap on `table_edit` / `table_TEDS` at ~15× higher throughput.
+
 **The GPU number is sustained throughput at near-equal accuracy, not the median-latency
-ratio.** One comparison exists: the encoder keepers against MinerU-HTML v1.1 on the same
+ratio.** One same-card comparison exists: the WMB-trained encoder keepers against MinerU-HTML v1.1 on the same
 card type (RTX 4090), same 545 pages, both scored html-mode (`CLAIMS.md`,
 `results/throughput-wmb.md`, `results/dripper-wmb.md`). Base is within ~0.2 pt of it on F1
 (0.9288 vs 0.9306, one MinerU run) at 16× its sustained rate, 21× with band attention. Three caveats travel
@@ -116,8 +130,11 @@ figure read as throughput; it is withdrawn. (2) Our batch-1 latency is model-onl
 CPU render and prep are timed apart) while MinerU's is the whole HTML-to-HTML call, so
 the latency columns are shown, never ratioed. (3) Speed rows are one run of the seed-0
 keeper with fp32 weights under bf16 autocast, while the F1 is the shipped seed s1 through the
-package; band attention is bit-identical and so shares the fp32 F1, and GPU int8 is unmeasured. No GPU figure is compared across card
-types or against a CPU extractor.
+package; band attention is bit-identical and so shares the fp32 F1, and GPU int8 is unmeasured.
+The `0.4.0 base` throughput (`17.8 pg/s` full-pipeline, `29.8 pg/s` model-only;
+`results/throughput-wmb-base-040.md`) was timed on `NVIDIA RTX PRO 4500 Blackwell`, not RTX 4090,
+so any comparison against RTX 4090 MinerU-HTML (`1.16 pg/s`) is cross-card context rather than a
+same-card ratio. No GPU figure is compared against a CPU extractor.
 
 ## WMB
 
@@ -240,9 +257,12 @@ eval-only for the WMB and WCXB keepers, and the one board with enough Chinese pa
 (401) to resolve what WMB cannot: the WMB zh margin does not replicate there (545 n=27
 +16.46 vs val n=14 +2.24, p=0.43). Nothing else rests on it.
 
-**The LOLO runs are the one exception to "eval-only".** `--lolo` trains on four
-languages and scores the fifth (`CLAIMS.md`); those checkpoints are not keepers and no
-DAnIEL-trained model is carried to another board. One caveat before anything is read
-into the per-language spread: the LOLO scorer has not been checked against the
+**The LOLO and `daniel-en` runs are the two exceptions to "eval-only".** `--lolo` trains on four
+languages and scores the fifth (`CLAIMS.md`); `daniel-en` (`experiments/daniel-en-ladder-neutral-mini.yaml`)
+carves English into 400 train / 75 domain-disjoint val pages and scores all 1,214 non-English
+pages (`el`, `pl`, `ru`, `zh`; 3/1,214 test pages share a domain with English). Rung 0 of the
+`daniel-en` ladder is the full-width `0.4.0` `mini` int8 init (`0.8539`; shipped r=128 zero-shot
+is `0.8516`). Neither set of checkpoints is carried to another board. One caveat before anything
+is read into the LOLO per-language spread: the LOLO scorer has not been checked against the
 cross-board matrix's `by_lang` for metric identity, so the LOLO column and the zero-shot
 column are not yet established as like-for-like.

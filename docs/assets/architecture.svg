@@ -9,7 +9,7 @@
 <text x="597" y="106" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" letter-spacing="1">POOL PER LINE</text>
 <text x="746" y="106" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" letter-spacing="1">HEAD</text>
 <text x="870" y="106" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" letter-spacing="1">OUTPUT</text>
-<rect x="40" y="130" width="150" height="280" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<rect x="40" y="130" width="150" height="280" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="54" y="158" font-size="13" fill="#1b1f24" font-weight="700">lxml render</text>
 <circle cx="57" cy="176" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="66" y="180" font-size="11" fill="#565d66">markdown lines</text>
@@ -31,9 +31,9 @@
 <text x="66" y="368" font-size="11" fill="#565d66">33 columns: tag flags,</text>
 <circle cx="57" cy="380" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="66" y="384" font-size="11" fill="#565d66">  depth, link, length</text>
-<circle cx="57" cy="396" r="2" fill="#c17d11" stroke="none" stroke-width="2"/>
-<text x="66" y="400" font-size="11" fill="#c17d11">mini only</text>
-<rect x="206" y="130" width="300" height="130" fill="#e3ebf6" rx="10"/>
+<circle cx="57" cy="396" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
+<text x="66" y="400" font-size="11" fill="#565d66">both tiers</text>
+<rect x="206" y="130" width="300" height="130" fill="#e3ebf6" rx="4"/>
 <rect x="206" y="130" width="6" height="130" fill="#3d6fb4" rx="3"/>
 <text x="226" y="158" font-size="13" fill="#1b1f24" font-weight="700">base</text>
 <text x="262.6" y="158" font-size="10.5" fill="#3d6fb4" font-weight="600">encoder</text>
@@ -44,54 +44,56 @@
 <circle cx="229" cy="212" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="238" y="216" font-size="11" fill="#565d66">tokens attend across the page</text>
 <circle cx="229" cy="229" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
-<text x="238" y="233" font-size="11" fill="#565d66">fine-tuned on WMB, text only</text>
-<rect x="206" y="280" width="300" height="130" fill="#f7ecd9" rx="10"/>
-<rect x="206" y="280" width="6" height="130" fill="#c17d11" rx="3"/>
+<text x="238" y="233" font-size="11" fill="#565d66">neutral-trained, + 33 features</text>
+<rect x="206" y="280" width="300" height="130" fill="#f7ecd9" rx="4"/>
+<rect x="206" y="280" width="6" height="130" fill="#a36609" rx="3"/>
 <text x="226" y="308" font-size="13" fill="#1b1f24" font-weight="700">mini</text>
-<text x="262.6" y="308" font-size="10.5" fill="#c17d11" font-weight="600">embedding table</text>
+<text x="262.6" y="308" font-size="10.5" fill="#a36609" font-weight="600">embedding table</text>
 <circle cx="229" cy="328" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="238" y="332" font-size="11" fill="#565d66">the backbone's token table, rank 128</text>
 <circle cx="229" cy="345" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
-<text x="238" y="349" font-size="11" fill="#565d66">262,152 x 128, int8: 34.6 MB</text>
+<text x="238" y="349" font-size="11" fill="#565d66">262,152 x 128, int8 mmap: ~35 MB</text>
 <circle cx="229" cy="362" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="238" y="366" font-size="11" fill="#565d66">a lookup, no attention, frozen</text>
 <circle cx="229" cy="379" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="238" y="383" font-size="11" fill="#565d66">+ 33 structural features per line</text>
-<rect x="522" y="130" width="150" height="130" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<rect x="522" y="130" width="150" height="130" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="536" y="158" font-size="13" fill="#1b1f24" font-weight="700">mean-pool</text>
 <circle cx="539" cy="178" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="548" y="182" font-size="11" fill="#565d66">one 768-d vector</text>
 <circle cx="539" cy="195" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="548" y="199" font-size="11" fill="#565d66">  per line</text>
-<circle cx="539" cy="212" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
-<text x="548" y="216" font-size="11" fill="#565d66">no features</text>
-<rect x="522" y="280" width="150" height="130" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<circle cx="539" cy="212" r="2" fill="#3d6fb4" stroke="none" stroke-width="2"/>
+<text x="548" y="216" font-size="11" fill="#3d6fb4">+ 33 features</text>
+<circle cx="539" cy="229" r="2" fill="#3d6fb4" stroke="none" stroke-width="2"/>
+<text x="548" y="233" font-size="11" fill="#3d6fb4">= 801-d</text>
+<rect x="522" y="280" width="150" height="130" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="536" y="308" font-size="13" fill="#1b1f24" font-weight="700">mean-pool</text>
 <circle cx="539" cy="328" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="548" y="332" font-size="11" fill="#565d66">one 128-d vector</text>
 <circle cx="539" cy="345" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="548" y="349" font-size="11" fill="#565d66">  per line</text>
-<circle cx="539" cy="362" r="2" fill="#c17d11" stroke="none" stroke-width="2"/>
-<text x="548" y="366" font-size="11" fill="#c17d11">+ 33 features</text>
-<circle cx="539" cy="379" r="2" fill="#c17d11" stroke="none" stroke-width="2"/>
-<text x="548" y="383" font-size="11" fill="#c17d11">= 161-d</text>
-<rect x="688" y="130" width="116" height="130" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<circle cx="539" cy="362" r="2" fill="#a36609" stroke="none" stroke-width="2"/>
+<text x="548" y="366" font-size="11" fill="#a36609">+ 33 features</text>
+<circle cx="539" cy="379" r="2" fill="#a36609" stroke="none" stroke-width="2"/>
+<text x="548" y="383" font-size="11" fill="#a36609">= 161-d</text>
+<rect x="688" y="130" width="116" height="130" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="702" y="158" font-size="13" fill="#1b1f24" font-weight="700">BiGRU</text>
 <circle cx="705" cy="178" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="714" y="182" font-size="11" fill="#565d66">over all lines</text>
 <circle cx="705" cy="195" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="714" y="199" font-size="11" fill="#565d66">hidden 256</text>
 <circle cx="705" cy="212" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
-<text x="714" y="216" font-size="11" fill="#565d66">keep if p &gt;= 0.5</text>
-<rect x="688" y="280" width="116" height="130" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<text x="714" y="216" font-size="11" fill="#565d66">keep if p &gt; 0.5</text>
+<rect x="688" y="280" width="116" height="130" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="702" y="308" font-size="13" fill="#1b1f24" font-weight="700">BiGRU</text>
 <circle cx="705" cy="328" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="714" y="332" font-size="11" fill="#565d66">over all lines</text>
 <circle cx="705" cy="345" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="714" y="349" font-size="11" fill="#565d66">hidden 256</text>
 <circle cx="705" cy="362" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
-<text x="714" y="366" font-size="11" fill="#565d66">keep if p &gt;= 0.5</text>
-<rect x="820" y="130" width="100" height="130" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<text x="714" y="366" font-size="11" fill="#565d66">keep if p &gt; 0.5</text>
+<rect x="820" y="130" width="100" height="130" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="834" y="158" font-size="13" fill="#1b1f24" font-weight="700">lines</text>
 <circle cx="837" cy="178" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="846" y="182" font-size="11" fill="#565d66">kept lines</text>
@@ -99,7 +101,7 @@
 <text x="846" y="199" font-size="11" fill="#565d66">back to HTML</text>
 <circle cx="837" cy="212" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="846" y="216" font-size="11" fill="#565d66">or markdown</text>
-<rect x="820" y="280" width="100" height="130" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<rect x="820" y="280" width="100" height="130" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="834" y="308" font-size="13" fill="#1b1f24" font-weight="700">lines</text>
 <circle cx="837" cy="328" r="2" fill="#565d66" stroke="none" stroke-width="2"/>
 <text x="846" y="332" font-size="11" fill="#565d66">kept lines</text>
@@ -133,5 +135,5 @@
 <line x1="817" y1="345" x2="809.979" y2="348.835" stroke="#565d66" stroke-width="1.5" stroke-linecap="round"/>
 <rect x="40" y="431" width="10" height="10" fill="#15663c" rx="2"/>
 <text x="58" y="440" font-size="12.5"><tspan fill="#1b1f24" font-weight="700">No token-by-token decode. </tspan><tspan fill="#565d66">One forward pass (or one table lookup) and one recurrent sweep per page, then a threshold.</tspan></text>
-<!-- source: core/model.py, core/quant.py, htmlsift.core.features, export/infer.py, docs/PROTOCOL.md; 34.6 MB = mini-table-int8.onnx at HF tag v0.3.0 -->
+<!-- source: core/model.py, core/quant.py, htmlsift.core.features, export/infer.py, docs/PROTOCOL.md; v0.4.0 neutral-trained bundles -->
 </svg>

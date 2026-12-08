@@ -5,7 +5,7 @@
 <text x="40" y="46" font-size="22" fill="#1b1f24" font-weight="700">Trained on one board, scored on all three</text>
 <text x="40" y="70" font-size="13" fill="#565d66">Each column is that board's own metric with its floor and ceiling: read down a column, never across a row.</text>
 <text x="40" y="86" font-size="13" fill="#565d66">Test folds, 3 seeds, mean ± std; the WMB-trained table row is the shipped 0.3.0 mini, one seed (s2).</text>
-<rect x="40" y="120" width="880" height="392" fill="#ffffff" rx="10" stroke="#d7dbe0" stroke-width="1"/>
+<rect x="40" y="120" width="880" height="392" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
 <text x="395" y="150" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="700">WMB test545</text>
 <text x="395" y="165" font-size="10" fill="#565d66" text-anchor="middle">ROUGE-5</text>
 <text x="600" y="150" font-size="12" fill="#1b1f24" text-anchor="middle" font-weight="700">WCXB test511</text>
@@ -67,29 +67,29 @@
 <line x1="56" y1="380" x2="904" y2="380" stroke="#e9ecef" stroke-width="1"/>
 <text x="56" y="408" font-size="12" fill="#1b1f24" font-weight="700">311m table</text>
 <text x="56" y="423" font-size="12" fill="#1b1f24" font-weight="700">+ features, int8</text>
-<circle cx="196" cy="404" r="4.5" fill="#c17d11" stroke="#ffffff" stroke-width="2"/>
+<circle cx="196" cy="404" r="4.5" fill="#a36609" stroke="#ffffff" stroke-width="2"/>
 <text x="206" y="408" font-size="10.5" fill="#565d66">trained on WMB</text>
 <rect x="310" y="398" width="170" height="8" fill="#e9ecef" rx="4"/>
-<rect x="310" y="398" width="120.849" height="8" fill="#c17d11" rx="4" opacity="1"/>
+<rect x="310" y="398" width="120.849" height="8" fill="#a36609" rx="4" opacity="1"/>
 <text x="310" y="422" font-size="10.5" fill="#1b1f24" font-weight="700" class="m">0.9114, s2</text>
-<text x="480" y="422" font-size="9.5" fill="#c17d11" text-anchor="end" font-weight="700">in-domain</text>
+<text x="480" y="422" font-size="9.5" fill="#a36609" text-anchor="end" font-weight="700">in-domain</text>
 <rect x="515" y="398" width="170" height="8" fill="#e9ecef" rx="4"/>
-<rect x="515" y="398" width="82.6354" height="8" fill="#c17d11" rx="4" opacity="0.45"/>
+<rect x="515" y="398" width="82.6354" height="8" fill="#a36609" rx="4" opacity="0.45"/>
 <text x="515" y="422" font-size="10.5" fill="#1b1f24" class="m">0.8529, s2</text>
 <rect x="720" y="398" width="170" height="8" fill="#e9ecef" rx="4"/>
-<rect x="720" y="398" width="138.653" height="8" fill="#c17d11" rx="4" opacity="0.45"/>
+<rect x="720" y="398" width="138.653" height="8" fill="#a36609" rx="4" opacity="0.45"/>
 <text x="720" y="422" font-size="10.5" fill="#1b1f24" class="m">0.8925, s2</text>
-<circle cx="196" cy="454" r="4.5" fill="#c17d11" stroke="#ffffff" stroke-width="2"/>
+<circle cx="196" cy="454" r="4.5" fill="#a36609" stroke="#ffffff" stroke-width="2"/>
 <text x="206" y="458" font-size="10.5" fill="#565d66">trained on WCXB</text>
 <rect x="310" y="448" width="170" height="8" fill="#e9ecef" rx="4"/>
-<rect x="310" y="448" width="76.1836" height="8" fill="#c17d11" rx="4" opacity="0.45"/>
+<rect x="310" y="448" width="76.1836" height="8" fill="#a36609" rx="4" opacity="0.45"/>
 <text x="310" y="472" font-size="10.5" fill="#1b1f24" class="m">0.8387 ± 0.0108</text>
 <rect x="515" y="448" width="170" height="8" fill="#e9ecef" rx="4"/>
-<rect x="515" y="448" width="104.228" height="8" fill="#c17d11" rx="4" opacity="1"/>
+<rect x="515" y="448" width="104.228" height="8" fill="#a36609" rx="4" opacity="1"/>
 <text x="515" y="472" font-size="10.5" fill="#1b1f24" font-weight="700" class="m">0.8876 ± 0.0046</text>
-<text x="685" y="472" font-size="9.5" fill="#c17d11" text-anchor="end" font-weight="700">in-domain</text>
+<text x="685" y="472" font-size="9.5" fill="#a36609" text-anchor="end" font-weight="700">in-domain</text>
 <rect x="720" y="448" width="170" height="8" fill="#e9ecef" rx="4"/>
-<rect x="720" y="448" width="93.9011" height="8" fill="#c17d11" rx="4" opacity="0.45"/>
+<rect x="720" y="448" width="93.9011" height="8" fill="#a36609" rx="4" opacity="0.45"/>
 <text x="720" y="472" font-size="10.5" fill="#1b1f24" class="m">0.7653 ± 0.0186</text>
 <text x="56" y="496" font-size="10" fill="#8a9199">bar = position between that board's select-all floor (left end) and oracle ceiling (right end); faded = zero-shot</text>
 <rect x="40" y="533" width="10" height="10" fill="#15663c" rx="2"/>

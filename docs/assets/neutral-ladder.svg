@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 690" width="960" height="690" fill="#1b1f24" font-family="'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif">
+<style>.m{font-family:'Cascadia Mono', 'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace;}</style>
+<rect x="0" y="0" width="960" height="690" fill="#f1f3f5"/>
+<rect x="0.5" y="0.5" width="959" height="689" fill="none" stroke="#d7dbe0" stroke-width="1"/>
+<text x="40" y="46" font-size="22" fill="#1b1f24" font-weight="700">Adapting 0.4.0 mini to a target policy</text>
+<text x="40" y="70" font-size="13" fill="#565d66">Fine-tuning from the shipped neutral-v2 mini model on 25 to 100 labelled pages (held-out test F1, threshold 0.5).</text>
+<text x="40" y="86" font-size="13" fill="#565d66">Rung 0 is zero-shot; one seed per rung (indicative).</text>
+<rect x="40" y="120" width="880" height="330" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
+<line x1="110" y1="373.8" x2="860" y2="373.8" stroke="#e9ecef" stroke-width="1"/>
+<text x="100" y="377.8" font-size="10.5" fill="#8a9199" text-anchor="end" class="m">0.80</text>
+<line x1="110" y1="325.4" x2="860" y2="325.4" stroke="#e9ecef" stroke-width="1"/>
+<text x="100" y="329.4" font-size="10.5" fill="#8a9199" text-anchor="end" class="m">0.84</text>
+<line x1="110" y1="277" x2="860" y2="277" stroke="#e9ecef" stroke-width="1"/>
+<text x="100" y="281" font-size="10.5" fill="#8a9199" text-anchor="end" class="m">0.88</text>
+<line x1="110" y1="228.6" x2="860" y2="228.6" stroke="#e9ecef" stroke-width="1"/>
+<text x="100" y="232.6" font-size="10.5" fill="#8a9199" text-anchor="end" class="m">0.92</text>
+<line x1="110" y1="180.2" x2="860" y2="180.2" stroke="#e9ecef" stroke-width="1"/>
+<text x="100" y="184.2" font-size="10.5" fill="#8a9199" text-anchor="end" class="m">0.96</text>
+<text x="110" y="416" font-size="10.5" fill="#8a9199" text-anchor="middle">0 (zero-shot)</text>
+<text x="297.5" y="416" font-size="10.5" fill="#8a9199" text-anchor="middle">25</text>
+<text x="485" y="416" font-size="10.5" fill="#8a9199" text-anchor="middle">50</text>
+<text x="672.5" y="416" font-size="10.5" fill="#8a9199" text-anchor="middle">75</text>
+<text x="860" y="416" font-size="10.5" fill="#8a9199" text-anchor="middle">100</text>
+<text x="485" y="436" font-size="11" fill="#565d66" text-anchor="middle">labelled training pages from target policy</text>
+<line x1="110" y1="208.03" x2="860" y2="208.03" stroke="#b3261e" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="860" y="203.03" font-size="9.5" fill="#b3261e" text-anchor="end" class="m">trafilatura on WCXB Article  0.937</text>
+<polyline points="110.0,205.2 297.5,192.9 485.0,190.7" fill="none" stroke="#15663c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="110" cy="205.247" r="4.2" fill="#15663c" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297.5" cy="192.905" r="4.2" fill="#15663c" stroke="#ffffff" stroke-width="2"/>
+<circle cx="485" cy="190.727" r="4.2" fill="#15663c" stroke="#ffffff" stroke-width="2"/>
+<text x="493" y="182.727" font-size="10" fill="#1b1f24" class="m">0.951</text>
+<polyline points="110.0,218.9 297.5,201.7 485.0,195.9 860.0,187.5" fill="none" stroke="#3d6fb4" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="110" cy="218.92" r="4.2" fill="#3d6fb4" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297.5" cy="201.738" r="4.2" fill="#3d6fb4" stroke="#ffffff" stroke-width="2"/>
+<circle cx="485" cy="195.93" r="4.2" fill="#3d6fb4" stroke="#ffffff" stroke-width="2"/>
+<circle cx="860" cy="187.46" r="4.2" fill="#3d6fb4" stroke="#ffffff" stroke-width="2"/>
+<text x="868" y="191.46" font-size="10" fill="#1b1f24" font-weight="700" class="m">0.954</text>
+<polyline points="110.0,267.9 297.5,265.0 485.0,267.3 860.0,260.3" fill="none" stroke="#6a4c9c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="110" cy="267.925" r="4.2" fill="#6a4c9c" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297.5" cy="265.021" r="4.2" fill="#6a4c9c" stroke="#ffffff" stroke-width="2"/>
+<circle cx="485" cy="267.32" r="4.2" fill="#6a4c9c" stroke="#ffffff" stroke-width="2"/>
+<circle cx="860" cy="260.302" r="4.2" fill="#6a4c9c" stroke="#ffffff" stroke-width="2"/>
+<text x="868" y="264.302" font-size="10" fill="#1b1f24" class="m">0.894</text>
+<polyline points="110.0,349.6 297.5,269.7 485.0,305.3 672.5,297.4" fill="none" stroke="#a36609" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="110" cy="349.6" r="4.2" fill="#a36609" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297.5" cy="269.74" r="4.2" fill="#a36609" stroke="#ffffff" stroke-width="2"/>
+<circle cx="485" cy="305.314" r="4.2" fill="#a36609" stroke="#ffffff" stroke-width="2"/>
+<circle cx="672.5" cy="297.449" r="4.2" fill="#a36609" stroke="#ffffff" stroke-width="2"/>
+<text x="680.5" y="301.449" font-size="10" fill="#1b1f24" font-weight="700" class="m">0.863</text>
+<polyline points="110.0,353.5 297.5,344.8 485.0,342.3 672.5,341.3 860.0,348.8" fill="none" stroke="#6b7480" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="110" cy="353.472" r="4.2" fill="#6b7480" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297.5" cy="344.76" r="4.2" fill="#6b7480" stroke="#ffffff" stroke-width="2"/>
+<circle cx="485" cy="342.34" r="4.2" fill="#6b7480" stroke="#ffffff" stroke-width="2"/>
+<circle cx="672.5" cy="341.251" r="4.2" fill="#6b7480" stroke="#ffffff" stroke-width="2"/>
+<circle cx="860" cy="348.753" r="4.2" fill="#6b7480" stroke="#ffffff" stroke-width="2"/>
+<text x="868" y="354.753" font-size="10" fill="#1b1f24" class="m">0.821</text>
+<line x1="108" y1="138" x2="122" y2="138" stroke="#15663c" stroke-width="2.5"/>
+<text x="127" y="142" font-size="10.5" fill="#565d66">WCXB Documentation</text>
+<line x1="233.5" y1="138" x2="247.5" y2="138" stroke="#3d6fb4" stroke-width="2.5"/>
+<text x="252.5" y="142" font-size="10.5" fill="#565d66">WCXB Article</text>
+<line x1="327.5" y1="138" x2="341.5" y2="138" stroke="#6a4c9c" stroke-width="2.5"/>
+<text x="346.5" y="142" font-size="10.5" fill="#565d66">WMB (test545)</text>
+<line x1="426.75" y1="138" x2="440.75" y2="138" stroke="#a36609" stroke-width="2.5"/>
+<text x="445.75" y="142" font-size="10.5" fill="#565d66">WCXB Forum</text>
+<line x1="510.25" y1="138" x2="524.25" y2="138" stroke="#6b7480" stroke-width="2.5"/>
+<text x="529.25" y="142" font-size="10.5" fill="#565d66">WCXB Service</text>
+<rect x="40" y="466" width="880" height="150" fill="#ffffff" rx="4" stroke="#d7dbe0" stroke-width="1"/>
+<text x="56" y="490" font-size="10" fill="#8a9199" font-weight="700" letter-spacing="0.5">test F1 (mini int8 / base)</text>
+<text x="324" y="490" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" class="m">0 (zero-shot)</text>
+<text x="452" y="490" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" class="m">25</text>
+<text x="580" y="490" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" class="m">50</text>
+<text x="708" y="490" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" class="m">75 / 100</text>
+<text x="836" y="490" font-size="10" fill="#8a9199" text-anchor="middle" font-weight="700" class="m">full</text>
+<line x1="56" y1="498" x2="904" y2="498" stroke="#e9ecef" stroke-width="1"/>
+<text x="56" y="522" font-size="11" fill="#1b1f24" font-weight="600">WCXB Article</text>
+<text x="324" y="522" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.928 / 0.929</text>
+<text x="452" y="522" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.942 / 0.945</text>
+<text x="580" y="522" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.947 / 0.953</text>
+<text x="708" y="522" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.954 / 0.955</text>
+<text x="836" y="522" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.956 / 0.964</text>
+<text x="56" y="548" font-size="11" fill="#1b1f24" font-weight="600">WCXB Documentation</text>
+<text x="324" y="548" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.939 / 0.959</text>
+<text x="452" y="548" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.950 / 0.956</text>
+<text x="580" y="548" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.951 / 0.957</text>
+<text x="708" y="548" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">— / —</text>
+<text x="836" y="548" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.951 / 0.954</text>
+<text x="56" y="574" font-size="11" fill="#1b1f24" font-weight="600">WCXB Forum</text>
+<text x="324" y="574" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.820 / 0.806</text>
+<text x="452" y="574" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.886 / 0.877</text>
+<text x="580" y="574" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.857 / 0.872</text>
+<text x="708" y="574" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.863 / 0.886</text>
+<text x="836" y="574" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.866 / 0.876</text>
+<text x="56" y="600" font-size="11" fill="#1b1f24" font-weight="600">WMB (test545)</text>
+<text x="324" y="600" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.888 / 0.892</text>
+<text x="452" y="600" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.890 / 0.901</text>
+<text x="580" y="600" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.888 / 0.910</text>
+<text x="708" y="600" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">0.894 / 0.906</text>
+<text x="836" y="600" font-size="10.5" fill="#1b1f24" text-anchor="middle" class="m">— / —</text>
+<rect x="40" y="637" width="10" height="10" fill="#15663c" rx="2"/>
+<text x="58" y="646" font-size="12.5"><tspan fill="#1b1f24" font-weight="700">25 to 50 pages shift the model onto a new policy. </tspan><tspan fill="#565d66">On WCXB Articles, mini clears trafilatura (0.937) at 25 pages (0.942) and reaches 0.954</tspan></text>
+<text x="58" y="664" font-size="12.5" fill="#565d66">by 100 pages; WCXB Forum jumps +6.6 points at 25 pages.</text>
+<!-- source: results/neutral-ladders.md (neutral_v2_bal_s0_r128 mini int8 and neutral_v2 311m-10-fABC_s0 base, 1 seed per rung) -->
+</svg>

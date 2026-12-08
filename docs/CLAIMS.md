@@ -81,25 +81,52 @@ number below is this repo's own run. The full sweeps regenerate into `results/`:
 ### Delivered models — through the package, test folds
 
 A claim about a delivered model is its one shipped seed run through the `htmlsift` package, never
-a seed mean. WMB scores the package's `output="html"` through WMB's own html2text with WMB's
-parameters, so the package's lxml markdown renderer does not enter the score; DAnIEL and WCXB
-score the package's `output="text"` as-is with their vendored scorers (`PROTOCOL.md`).
+a seed mean.
+
+#### `0.4.0` (neutral-trained, zero-shot on all public boards)
+
+Release commit `954f6d0` on `koivualeksi/htmlsift-release`:
+- **`base`** (`neutral_v2/ckpt/311m-10-fABC_s0.pt`, single `neutral-base` teacher with 33 structural features)
+- **`mini`** (`neutral/ckpt/311m-table+neutral_distill1-ew0.5-bigru-fABC-pw1-nb1-pf4-ema0.999-r128_s0.pt`, single-teacher distilled on `neutral` + `neutral-distill`, factored to rank 128, mmap `.npy` int8 table + split stateful ONNX head)
+
+Because `0.4.0` trains outside WMB, WCXB, and DAnIEL, every public board below — including full-set
+WMB 7,809 — is strictly zero-shot at default settings (threshold `0.5`). WMB 7,809 scores
+`output="html"` through a fresh `HTML2TextWrapper`; WMB 545 fine-grained scores
+`output="markdown"` (`USE_LLM=true`, 545/545); WCXB scores `output="text"` via official
+`evaluate.py --per-type`; DAnIEL scores `output="text"` via `vendors/daniel/adapter/eval.py`.
+
+| model | WMB 7,809 (ROUGE-5) | WMB 545 (fine-grained) | WCXB Dev (1,497) | WCXB Test (511) | DAnIEL macro (1,689) |
+|---|---|---|---|---|---|
+| **base 0.4.0** (`954f6d0`) | **0.8650** | **0.6544** | **0.8549** | **0.8736** | **0.8615** |
+| **mini 0.4.0** (`954f6d0`) | **0.8463** | **0.6322** | **0.8526** | **0.8680** | **0.8576** |
+
+Pretraining pipeline yield (`datatrove` FineWeb stack, 30,000 random eligible pages from 20 fresh
+`CC-MAIN-2026-43` WARCs, GPT-2 tokens, 5,000 WARC-clustered bootstrap replicates): `htmlsift mini`
+(`output="text", dedup=True, drop_title=True`) vs `Trafilatura(favour_precision=True)` yields
+**+21.9%** `[+18.6%, +25.5%]` retained tokens (8,192-capped; +34.4% uncapped), **+9.7%**
+`[+3.5%, +16.7%]` DCLM-passing tokens, and **+13.4%** `[+2.2%, +24.3%]` FineWeb-Edu >= 3 tokens,
+at **34.2 ms/pg** vs 47.8 ms/pg median (`-28%`). All token gains hold after `datatrove` MinHash
+LSH dedup (0.59% vs 2.03% near-duplicates dropped).
+
+#### Historical `0.3.0` and `0.2.x` (WMB-trained, WMB test545 in-domain)
+
+WMB scores the package's `output="html"` through WMB's own html2text with WMB's parameters, so the
+package's lxml markdown renderer does not enter the score; DAnIEL and WCXB score the package's
+`output="text"` as-is with their vendored scorers (`PROTOCOL.md`).
 
 | model | WMB test545, n=544 | DAnIEL macro, n=1,689 | WCXB test511, n=511 |
 |---|---|---|---|
 | mini 0.3.0 — `311m-table-bigru-fABC-nb1-pf4-ema0.999-r128_s2` | **0.9114** (P 0.9001, R 0.9542) | 0.8925 | 0.8529 (P 0.8679, R 0.8913) |
 | mini 0.2.x — `311m-table-bigru-fABC_s1`, today's package | 0.8975 (P 0.8759, R 0.9596) | 0.8818 | 0.8528 |
-| base — `311m-10_s1` | **0.9288** | not measured | not measured |
+| base 0.3.0 — `311m-10_s1` | **0.9288** | not measured | not measured |
 
     python bench/speed/cpu_compare.py --bundle data/bundles/mini --fold test --threads 1   # WMB, a mini bundle
     python bench/accuracy/heuristics.py --board daniel --bundle data/bundles/mini         # DAnIEL, output="text"
     python bench/accuracy/heuristics.py --board wcxb --bundle data/bundles/mini           # WCXB, output="text"
 
-No committed harness yet scores the base through the package.
-
-The 0.2.x row is the 0.2.x bundle run through today's package, so the two mini rows share one
+The 0.2.x row is the 0.2.x bundle run through today's package, so the two WMB-trained mini rows share one
 pipeline: 0.2.x to 0.3.0 is +1.4 pt on WMB, +1.1 pt on DAnIEL and level on WCXB (+0.0001). The
-0.2.x WMB figure published before does not reproduce (`LIMITS.md`). On WMB, base is within
+0.2.x WMB figure published before does not reproduce (`LIMITS.md`). On WMB, the WMB-trained base is within
 ~0.2 pt of MinerU-HTML v1.1 (0.9288 vs 0.9306, one MinerU run); the 0.3.0 mini is ~1.9 pt under
 it (0.9114 vs 0.9306) and ~16 pt over trafilatura (0.9114 vs 0.7525). Read against the select-all
 floor 0.7147 and the oracle ceiling 0.9914.
@@ -372,6 +399,29 @@ is 11× our p50 where theirs is 4×. Our batch-1 latency is model-only and their
 so the latency columns are shown side by side and not ratioed. The 97m-6-qat runs its fp32
 masters here (int8 is a CPU lever; GPU int8 is unmeasured). Same card type is the
 condition: no GPU number is compared across cards or against a CPU extractor.
+
+#### `0.4.0 base` bundle throughput — WMB test545, RTX PRO 4500 Blackwell
+
+Measured directly on the shipped `0.4.0 base` bundle (`311m-10-fABC`, `954f6d0`, band attention)
+via `bench/speed/gpu_throughput.py --bundle base --device cuda --band`
+(`results/throughput-wmb-base-040.md`): **17.8 pages/s** full-pipeline, **29.8 pages/s**
+model-only, batch-1 p50 **12.5 ms**, p90 **53.0 ms**, CPU render 11.7 ms/pg. Different GPU card
+than the RTX 4090 MinerU-HTML row above, so not a same-card ratio (`LIMITS.md`).
+
+### Cross-lingual policy transfer — DAnIEL EN -> el / pl / ru / zh
+
+Warm-starting the `0.4.0` neutral `mini` int8 checkpoint on nested subsets of English DAnIEL pages
+(`train` pool = 400, domain-carved `val` = 75) and scoring on all 1,214 unseen non-English pages
+(`el` 273, `pl` 274, `ru` 266, `zh` 401; 3 seeds, mean±std, threshold 0.5). Full table and run IDs
+in `results/daniel-en-ladder.md`:
+
+    python -m trainers.train experiments/daniel-en-ladder-neutral-mini.yaml
+    python tools/render_tables.py results/daniel-en-ladder.md
+
+- 0 EN pages (full-width `0.4.0` int8 init): `0.8539` 4-lang macro (`el` 0.8980 / `pl` 0.8578 / `ru` 0.7610 / `zh` 0.8989)
+- 25 EN pages: **0.8867±0.0026** (clears `readability` 0.8826 across all four unseen scripts)
+- 100 EN pages: **0.8999±0.0003**
+- 400 EN pages (all EN): **0.9157±0.0012** (beats `readability` on every language: `el` 0.9613 / `pl` 0.9031 / `ru` 0.8679 / `zh` 0.9305)
 
 ### Mini objective — WMB val732, ROUGE-5 F1
 

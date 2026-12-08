@@ -125,17 +125,22 @@ the model repo as `<board>/ckpt/<arm>_s<seed>.pt`, only when promoted by hand:
 
 Shipping it in the package is then an edit of the keeper constants in `tools/release.py`.
 
-The 0.3.0 mini is the chosen objective arm (`docs/objective.md`) with its table factored to rank
-128, no retraining. Train it, promote each seed's run, derive the rank-128 keepers (on the Linux
-render: the factor is fit on WMB train renders), then build, gate and publish the bundle:
+The `0.4.0` release models (`htmlsift==0.4.0`, release commit `954f6d0` on
+`koivualeksi/htmlsift-release`) train on the private `neutral` board (`experiments/neutral-base.yaml`
+for `base`, single-teacher distillation via `tools/distill_label.py` +
+`experiments/neutral-mini-distill.yaml` factored to rank 128 for `mini`), and ship via
+`python tools/release.py mini` (mmap `.npy` int8 table + split stateful fwd/bwd ONNX head) and
+`python tools/release.py base`.
+
+For the public-WMB `0.3.0` mini (`a86f08a`, tag `v0.3.0`), train the chosen objective arm
+(`docs/objective.md`), promote each seed's run, derive the rank-128 keepers (on the Linux render:
+the factor is fit on WMB train renders), then build, gate and publish the bundle:
 
     python -m trainers.train experiments/wmb-mini-pf-confirm.yaml
     python tools/promote.py <run-id>               # the feat_drop 0.0 runs of seeds 0, 1, 2
     python -m vendors.wmb.adapter.lowrank 311m-table-bigru-fABC-nb1-pf4-ema0.999 --rank 128 --push
     python tools/release.py mini                   # build + gate under data/bundles/mini
     python tools/release.py mini --push            # + upload to koivualeksi/htmlsift-release
-
-The bundle `htmlsift` 0.3.0 pins is seed 2, release commit `a86f08a` (tag `v0.3.0`).
 
 `train_limit` trains on stratified nested prefixes of the training pool matched to val's
 level distribution. It is the data-efficiency ladder in `CLAIMS.md`, val-only:
@@ -300,15 +305,24 @@ A model or baseline's text output is scored the same way (`--preds` is a
     python vendors/daniel/adapter/eval.py --preds <out.json>
     python vendors/daniel/adapter/eval.py --selectall
 
-## DAnIEL leave-one-language-out
+## DAnIEL leave-one-language-out and cross-lingual transfer
 
-The one DAnIEL experiment that trains. It sweeps `holdout` over the five languages: each
-run trains on the other four and scores the held-out language as its test fold. A DAnIEL
-run without `holdout` is refused before training, and the `table` recipe has no holdout:
+Two DAnIEL experiments train:
 
-    python -m trainers.train experiments/daniel-lolo.yaml
+1. **Leave-one-language-out (`daniel`, `holdout`):** sweeps `holdout` over the five languages; each
+   run trains on the other four and scores the held-out language as its test fold. A `daniel` run
+   without `holdout` is refused before training, and the `table` recipe has no holdout:
 
-For a single language, sweep only that one (`holdout: [Chinese]`) in a spec of its own.
+       python -m trainers.train experiments/daniel-lolo.yaml
+
+   For a single language, sweep only that one (`holdout: [Chinese]`) in a spec of its own.
+
+2. **Cross-lingual policy transfer (`daniel-en`):** carves English into 400 train / 75
+   domain-disjoint val pages, warm-starts `0.4.0` `mini` on nested English subsets (`25`–`400`),
+   and scores all 1,214 unseen `el`/`pl`/`ru`/`zh` pages (`results/daniel-en-ladder.md`):
+
+       python -m trainers.train experiments/daniel-en-ladder-neutral-mini.yaml
+       python tools/render_tables.py results/daniel-en-ladder.md
 
 ## Cross-board generalization
 
@@ -370,6 +384,7 @@ comparison holds only on the same card type — the published rows are all RTX 4
     python deploy/pod/launch.py --bench gpu_throughput --gpu "<card>" --name thr311  --args "--model 311m-10 --device cuda"
     python deploy/pod/launch.py --bench gpu_throughput --gpu "<card>" --name thr311b --args "--model 311m-10 --device cuda --band"
     python deploy/pod/launch.py --bench gpu_throughput --gpu "<card>" --name thr97q  --args "--model 97m-6-qat --device cuda"
+    python deploy/pod/launch.py --bench gpu_throughput --gpu "<card>" --name thr040  --args "--bundle base --device cuda --band"
     python deploy/pod/launch.py --dripper --gpu "<card>" --name dripper-v11 --args "--device cuda"
 
 Both harnesses print their report and write it to `results/` on the pod; nothing is pushed.
