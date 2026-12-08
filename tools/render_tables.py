@@ -411,6 +411,57 @@ def render_neutral_ladders(selected, caption):
     return "\n".join(out)
 
 
+DANIEL_EN_LANGS = ("el", "pl", "ru", "zh")
+# Rung 0 = full-width 0.4.0 neutral mini int8 init (before EN fine-tuning), scored on
+# the 1,214 non-English pages (same population as the adapted rungs).
+DANIEL_EN_ZERO_SHOT = {"macro": 0.8539, "el": 0.8980, "pl": 0.8578, "ru": 0.7610, "zh": 0.8989}
+
+
+def render_daniel_en_ladder(selected, caption):
+    """Cross-lingual policy-transfer ladder (EN train -> unseen el/pl/ru/zh test, int8)."""
+    by_rung = defaultdict(list)
+    for r in selected:
+        limit = r["config"].get("train_limit")
+        by_rung[400 if limit is None else int(limit)].append(r)
+
+    head = ["EN pages", "seeds", "val (EN)", "4-lang macro", "micro (1,214)",
+            "el (273)", "pl (274)", "ru (266)", "zh (401)"]
+    out = [caption, "", "Regenerate: `python tools/render_tables.py results/daniel-en-ladder.md`", "",
+           "| " + " | ".join(head) + " |",
+           "|" + "|".join(["---"] * len(head)) + "|",
+           f"| 0 (init) | 1 | — | {DANIEL_EN_ZERO_SHOT['macro']:.4f} | — "
+           f"| {DANIEL_EN_ZERO_SHOT['el']:.4f} | {DANIEL_EN_ZERO_SHOT['pl']:.4f} "
+           f"| {DANIEL_EN_ZERO_SHOT['ru']:.4f} | {DANIEL_EN_ZERO_SHOT['zh']:.4f} |"]
+
+    for rung in sorted(by_rung):
+        rs = by_rung[rung]
+        macros = [sum(r["result"][f"test_{l}_int8_f1"] for l in DANIEL_EN_LANGS) / 4 for r in rs]
+        micros = [r["result"]["test_int8_f1"] for r in rs]
+        vals = [r["result"]["val_int8_f1"] for r in rs]
+        per_lang = [cell([r["result"][f"test_{l}_int8_f1"] for r in rs]) for l in DANIEL_EN_LANGS]
+        label = "400 (all EN)" if rung == 400 else str(rung)
+        out.append("| " + " | ".join(
+            [label, str(len(rs)), cell(vals), cell(macros), cell(micros)] + per_lang
+        ) + " |")
+
+    out += ["", "## Runs", "",
+            "| run | EN pages | seed | commit | val | 4-lang macro | el | pl | ru | zh |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
+    for rung in sorted(by_rung):
+        for r in sorted(by_rung[rung], key=lambda x: (x["config"]["seed"], x["id"])):
+            prov = r.get("provenance") or {}
+            commit = (prov.get("git_sha") or "?")[:7] + ("+dirty" if prov.get("dirty") else "")
+            res = r["result"]
+            macro = sum(res[f"test_{l}_int8_f1"] for l in DANIEL_EN_LANGS) / 4
+            out.append(
+                f"| {r['id']} | {rung} | {r['config']['seed']} | {commit} "
+                f"| {res['val_int8_f1']:.4f} | {macro:.4f} "
+                f"| {res['test_el_int8_f1']:.4f} | {res['test_pl_int8_f1']:.4f} "
+                f"| {res['test_ru_int8_f1']:.4f} | {res['test_zh_int8_f1']:.4f} |"
+            )
+    return "\n".join(out)
+
+
 def from_experiment(name, also=None):
     return lambda run: run["experiment"] == name or (also is not None and also(run))
 
@@ -477,6 +528,13 @@ TABLES = [
      "(`neutral_v2_bal_s0_r128` for mini int8, `neutral_v2/ckpt/311m-10-fABC_s0.pt` for base). "
      "One seed per rung: indicative, not a claim.",
      lambda run: run["experiment"] in NEUTRAL_LADDER_EXPERIMENTS, render_neutral_ladders),
+    ("results/daniel-en-ladder.md",
+     "Cross-lingual policy transfer (experiments/daniel-en-ladder-neutral-mini.yaml): 0.4.0 "
+     "neutral mini (int8, 3 seeds, mean±std) fine-tuned strictly on English DAnIEL pages "
+     "(val = 75 domain-disjoint EN pages) and scored on all 1,214 unseen Greek, Polish, Russian, "
+     "and Chinese pages (ROUGE-L F1 @ 0.5). Baselines on the same 4 non-English languages "
+     "(results/heuristics-daniel.md): readability 0.8826, trafilatura 0.8104.",
+     from_experiment("daniel-en-ladder-neutral-mini"), render_daniel_en_ladder),
 ]
 
 
@@ -492,7 +550,7 @@ def main(argv=None):
         if not chosen:
             raise SystemExit(f"{out}: no runs selected")
         text = (renderer([run for run, _ in chosen], caption)
-                if renderer in (render_runs, render_neutral_ladders)
+                if renderer in (render_runs, render_neutral_ladders, render_daniel_en_ladder)
                 else renderer([rec for _, rec in chosen], caption))
         (ROOT / out).write_text(text + "\n", encoding="utf-8")
         print(f"wrote {out} ({len(chosen)} runs)")
