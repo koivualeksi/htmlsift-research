@@ -98,7 +98,17 @@ WMB 7,809 — is strictly zero-shot at default settings (threshold `0.5`). WMB 7
 | model | WMB 7,809 (ROUGE-5) | WMB 545 (fine-grained) | WCXB Dev (1,497) | WCXB Test (511) | DAnIEL macro (1,689) |
 |---|---|---|---|---|---|
 | **base 0.4.0** (`954f6d0`) | **0.8650** | **0.6544** | **0.8549** | **0.8736** | **0.8615** |
-| **mini 0.4.0** (`954f6d0`) | **0.8463** | **0.6322** | **0.8526** | **0.8680** | **0.8576** |
+| **mini 0.4.0** (`954f6d0`) | **0.8461** | **0.6322** | **0.8526** | **0.8680** | **0.8576** |
+
+The `mini` row is measured on Linux through the `htmlsift` package with lxml 6.2.1 (libxml2 2.14.6,
+the training parser; this repo's pinned lxml 6.1.1 bundles the same libxml2). Its WMB 7,809 score
+was first published as 0.8463 (Simple 0.8904, Mid 0.8467, Hard 0.8010), a run that had ended up on
+lxml 5.1.1 (libxml2 2.12.6), the version WebMainBench's `requirements.txt` installs through
+`magic-html`. On lxml 6.2.1 it is 0.8461 (0.8903 / 0.8466 / 0.8009); 32 of 7,809 pages differ.
+`htmlsift` 0.4.1 accepts lxml 5.1.1 and later. Against lxml 6.2.1, `mini` on 5.1.1 moves by
++0.00013 on WMB 7,809 (0.84614 to 0.84627, so 0.8461 rounds to the published 0.8463), 0 on WMB 545
+(no page differs), -0.00003 / -0.00011 on WCXB Dev / Test (19 / 5 pages) and +0.0033 on DAnIEL
+(76 pages, mostly Russian news).
 
 Pretraining pipeline yield (`datatrove` FineWeb stack, 30,000 random eligible pages from 20 fresh
 `CC-MAIN-2026-43` WARCs, GPT-2 tokens, 5,000 WARC-clustered bootstrap replicates): `htmlsift mini`

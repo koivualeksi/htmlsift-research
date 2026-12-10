@@ -23,7 +23,7 @@
 <line x1="60" y1="314" x2="450" y2="314" stroke="#17171a" stroke-width="1"/>
 <text x="60" y="334" font-size="9.5" fill="#7c7c86" font-weight="700" letter-spacing="0.6">ZERO-SHOT SCORES (0.4.0)</text>
 <text x="60" y="358" font-size="11.5" fill="#94949e">WMB 7,809, ROUGE-5</text>
-<text x="256" y="358" font-size="12.5" fill="#ededef" font-weight="700" class="m">0.8463</text>
+<text x="256" y="358" font-size="12.5" fill="#ededef" font-weight="700" class="m">0.8461</text>
 <text x="324" y="358" font-size="10" fill="#7c7c86">+20.6 vs trafilatura</text>
 <text x="60" y="380" font-size="11.5" fill="#94949e">WMB 545, fine-grained</text>
 <text x="256" y="380" font-size="12.5" fill="#ededef" font-weight="700" class="m">0.6322</text>
