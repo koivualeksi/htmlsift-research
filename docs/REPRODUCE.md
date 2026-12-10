@@ -125,7 +125,7 @@ the model repo as `<board>/ckpt/<arm>_s<seed>.pt`, only when promoted by hand:
 
 Shipping it in the package is then an edit of the keeper constants in `tools/release.py`.
 
-The `0.4.0` release models (`htmlsift==0.4.0`, release commit `954f6d0` on
+The `0.4.0` release models (`htmlsift==0.4.0` and `0.4.1`, release commit `954f6d0` on
 `koivualeksi/htmlsift-release`) train on the private `neutral` board (`experiments/neutral-base.yaml`
 for `base`, single-teacher distillation via `tools/distill_label.py` +
 `experiments/neutral-mini-distill.yaml` factored to rank 128 for `mini`), and ship via

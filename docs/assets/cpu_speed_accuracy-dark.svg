@@ -11,8 +11,8 @@
 <text x="640" y="146" font-size="10" fill="#7c7c86" font-weight="700" letter-spacing="0.6">MEDIAN MS PER PAGE</text>
 <text x="880" y="146" font-size="9.5" fill="#7c7c86" text-anchor="end">lower is better</text>
 <text x="56" y="197" font-size="12.5" fill="#ededef" font-weight="700">htmlsift mini</text>
-<rect x="210" y="184" width="272.276" height="18" fill="#d49b4b" rx="4"/>
-<text x="474.276" y="197" font-size="11" fill="#0e0e10" text-anchor="end" font-weight="700" class="m">0.8463</text>
+<rect x="210" y="184" width="272.092" height="18" fill="#d49b4b" rx="4"/>
+<text x="474.092" y="197" font-size="11" fill="#0e0e10" text-anchor="end" font-weight="700" class="m">0.8461</text>
 <rect x="640" y="184" width="157.92" height="18" fill="#d49b4b" rx="4"/>
 <text x="805.92" y="197" font-size="11" fill="#ededef" font-weight="700" class="m">32.9 ms</text>
 <text x="880" y="211" font-size="9.5" fill="#7c7c86" text-anchor="end" class="m">mean 69.8 ms</text>

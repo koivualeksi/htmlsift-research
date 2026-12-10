@@ -29,14 +29,15 @@ where models are trained, benchmarked, exported, and checked. Jump to
 
 Both `0.4.0` models are trained without seeing [WebMainBench][wmb] (WMB), WCXB, or DAnIEL. Every
 public-board score below is zero-shot through the shipped `htmlsift` package at default settings
-(threshold `0.5`). Read each table down a column, never across a row: each benchmark defines its
-own metric and annotation policy.
+(threshold `0.5`), measured on Linux with lxml 6 (libxml2 2.14, the parser the models were trained
+on). Read each table down a column, never across a row: each benchmark defines its own metric and
+annotation policy.
 
 ### Zero-shot benchmarks
 
 | benchmark | `htmlsift base` (GPU) | `htmlsift mini` (CPU) | `trafilatura` | best CPU heuristic | best GPU LLM |
 |---|---:|---:|---:|---|---|
-| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8463** | 0.6402 | `magic-html` 0.7138 | `Dripper 0.6B` 0.8779 |
+| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8461** | 0.6402 | `magic-html` 0.7138 | `Dripper 0.6B` 0.8779 |
 | **WMB 545** (fine-grained) | **0.6544** | **0.6322** | 0.4013 | `magic-html` 0.4996 | `MinerU-HTML 0.6B` 0.8256 |
 | **WCXB Dev** (word-F1, 1,497) | **0.8549** | **0.8526** | 0.791 | `rs-trafilatura` 0.859 | `MinerU-HTML 0.6B` 0.827 |
 | **WCXB Test** (word-F1, 511) | **0.8736** | **0.8680** | 0.833 | `rs-trafilatura` 0.893 | — |
@@ -59,7 +60,7 @@ by page difficulty:
 |---|---|---:|---:|---:|---:|
 | `Dripper 0.6B` | GPU | 0.8779 | — | — | — |
 | **`htmlsift base`** | **GPU** | **0.8650** | — | — | — |
-| **`htmlsift mini`** | **CPU** | **0.8463** | **0.8904** | **0.8467** | **0.8010** |
+| **`htmlsift mini`** | **CPU** | **0.8461** | **0.8903** | **0.8466** | **0.8009** |
 | `magic-html` | CPU | 0.7138 | — | — | 0.6434 |
 | `readability` | CPU | 0.6543 | — | — | — |
 | `trafilatura` | CPU | 0.6402 | — | — | — |
@@ -183,7 +184,7 @@ tier, not raw speed (see [Scope & honesty](#scope--honesty)).
 
 | method | median ms | pages/s | WMB 7,809 ROUGE-5 | RAM after load |
 |---|---:|---:|---:|---|
-| **`htmlsift mini` (0.4.0)** | **~33** | **~30** | **0.8463** | ~200 MB (~275 MB steady) |
+| **`htmlsift mini` (0.4.0)** | **~33** | **~30** | **0.8461** | ~200 MB (~275 MB steady) |
 | `trafilatura` | 44.0 | 22.7 | 0.6402 | 48 MB |
 | `readability` | 31.1 | 32.2 | 0.6543 | 34 MB |
 | `resiliparse` | 2.2 | 453.6 | 0.6290 | 26 MB |
@@ -361,10 +362,10 @@ else a single screen seed).
 | width cap | truncate long blocks before windowing | `97m-6` none 0.890 vs cap64 0.896 (1 seed) | speed/width lever, not accuracy |
 | band attention | chunked band attention, bit-identical weights | RTX 4090 18.4 -> 24.6 pg/s (`311m-10`) | speed lever, bit-identical output; ships in `base` |
 | data efficiency | train on 125 -> 6,548 WMB pages (`311m-10`) | 125 pages reach 0.835 vs 0.902 full | policy learns from a few hundred pages |
-| embedding table (`mini`) | drop the encoder: frozen token table + BiGRU + feats | WMB 7,809 zero-shot 0.8463 vs 0.8650 `base` (`0.4.0`) | ~1.9 pt under `base` at the CPU speed tier |
+| embedding table (`mini`) | drop the encoder: frozen token table + BiGRU + feats | WMB 7,809 zero-shot 0.8461 vs 0.8650 `base` (`0.4.0`) | ~1.9 pt under `base` at the CPU speed tier |
 | training objective (`mini`) | EMA 0.999 + neighbour smoothing + page-level soft-F1 vs BCE alone | WMB val 0.8739 vs 0.8613 (9 vs 3 seeds) | +1.3 pt val (`docs/objective.md`); used in `0.4.0` |
 | rank-128 table (`mini`) | weighted SVD factor of the trained table arm to rank 128, no retraining | WMB test -0.08 pt for 5.8x smaller table (202.4 -> 34.6 MB) | ships in `mini` |
-| neutral multi-type corpus (`0.4.0`) | train on a benchmark-neutral 6-type multilingual corpus instead of WMB | zero-shot WMB 7,809 `0.8650`/`0.8463`, WCXB Test `0.8736`/`0.8680`, FineWeb +21.9% tokens | eliminates single-benchmark policy overfitting; ships in `0.4.0` |
+| neutral multi-type corpus (`0.4.0`) | train on a benchmark-neutral 6-type multilingual corpus instead of WMB | zero-shot WMB 7,809 `0.8650`/`0.8461`, WCXB Test `0.8736`/`0.8680`, FineWeb +21.9% tokens | eliminates single-benchmark policy overfitting; ships in `0.4.0` |
 | teacher distillation (`0.4.0`) | train `mini` on gold + single `base` teacher soft probs (`extra: neutral-distill`) | lifts CPU `mini` within ~0.2 to 1.9 pts of GPU `base` on ROUGE/word-F1 boards (2.2 pts on WMB 545) | ships in `0.4.0 mini` |
 | mmap `.npy` table + split head (`0.4.0`) | replace single ONNX table/head with mmap `.npy` int8 arrays + split stateful fwd/bwd graphs | resident RAM drops to ~200 MB loaded (~275 MB steady; ~35 MB mmap shared across workers) | ships in `0.4.0 mini` |
 

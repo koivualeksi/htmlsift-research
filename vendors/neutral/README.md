@@ -7,7 +7,7 @@ an independent training/distillation board and an eval board.
 ## Tiers
 
 - **Gold** (`pages/` + `html/`, `2,035` pages: `1,488` train / `275` val / `272` test,
-  hard `0/1` labels, guideline v1 / WMB policy, pinned revision
+  hard `0/1` labels, neutral guideline, pinned revision
   `230fb1caf76c9c937827425d20d14b8c87dd4cbe`).
 - **Distill** (`distill/` on HF, `15,089` raw / `14,152` net extra pages after excluding
   `neutral` overlap, `base` teacher soft probs, train-only via `extra: neutral-distill`,
@@ -20,7 +20,7 @@ an independent training/distillation board and an eval board.
 | dataset | `koivualeksi/htmlsift-annotations` (Hugging Face, private) |
 | revision | `230fb1caf76c9c937827425d20d14b8c87dd4cbe` |
 | pages | 2,035 (1,488 train / 275 val / 272 test across 6 page types and multilingual scripts) |
-| labels | per block, 1 = main, guideline v1 (WMB policy) |
+| labels | per block, 1 = main, neutral guideline |
 | licence | labels ours; third-party page HTML is never vendored or redistributed here |
 
 Third-party page HTML is used only for internal training and evaluation and is never
