@@ -35,17 +35,19 @@ annotation policy.
 
 ### Zero-shot benchmarks
 
-| benchmark | `htmlsift base` (GPU) | `htmlsift mini` (CPU) | `trafilatura` | best CPU heuristic | best GPU LLM |
-|---|---:|---:|---:|---|---|
-| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8461** | 0.6402 | `magic-html` 0.7138 | `Dripper 0.6B` 0.8779 |
-| **WMB 545** (fine-grained) | **0.6544** | **0.6322** | 0.4013 | `magic-html` 0.4996 | `MinerU-HTML 0.6B` 0.8256 |
-| **WCXB Dev** (word-F1, 1,497) | **0.8549** | **0.8526** | 0.791 | `rs-trafilatura` 0.859 | `MinerU-HTML 0.6B` 0.827 |
-| **WCXB Test** (word-F1, 511) | **0.8736** | **0.8680** | 0.833 | `rs-trafilatura` 0.893 | — |
-| **DAnIEL** (ROUGE-L, 5 langs) | **0.8615** | **0.8576** | 0.8255 | `readability` 0.8904 | — |
+| benchmark | `htmlsift base` (GPU) | `htmlsift mini` (CPU) | `trafilatura` (board) | `trafilatura 2.4.0` | best CPU heuristic | best GPU LLM |
+|---|---:|---:|---:|---:|---|---|
+| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8461** | 0.6402 | 0.7234 | `trafilatura 2.4.0` 0.7234 | `Dripper 0.6B` 0.8779 |
+| **WMB 545** (fine-grained) | **0.6544** | **0.6322** | 0.4013 | 0.4821 | `magic-html` 0.4996 | `MinerU-HTML 0.6B` 0.8256 |
+| **WCXB Dev** (word-F1, 1,497) | **0.8549** | **0.8526** | 0.791 | 0.8221 | `rs-trafilatura` 0.859 | `MinerU-HTML 0.6B` 0.827 |
+| **WCXB Test** (word-F1, 511) | **0.8736** | **0.8680** | 0.833 | 0.8643 | `rs-trafilatura` 0.893 | — |
+| **DAnIEL** (ROUGE-L, 5 langs) | **0.8615** | **0.8576** | 0.8255 | 0.8268 | `readability` 0.8904 | — |
 
-The strongest CPU heuristic changes on every board (`magic-html`, `rs-trafilatura`, `readability`)
-because each hard-codes one extraction policy. Zero-shot on CPU, `mini` beats `trafilatura` on
-every board, clears every CPU heuristic on WebMainBench by 13 to 22 points (sitting within 3.2
+`trafilatura` (board) shows each benchmark's published baseline (WMB paper / WCXB leaderboard / `2.2.0` on DAnIEL); `trafilatura 2.4.0` is freshly evaluated with default settings on Linux (`lxml 6.2.1`, same `HTML2TextWrapper` scorer as `htmlsift` on WMB 7,809 and `USE_LLM=true` on WMB 545).
+
+The strongest CPU heuristic changes on every board (`trafilatura 2.4.0`, `magic-html`, `rs-trafilatura`, `readability`)
+because each hard-codes one extraction policy. Zero-shot on CPU, `mini` beats `trafilatura 2.4.0` on
+every board, clears every CPU heuristic on WebMainBench by 12 to 22 points (sitting within 3.2
 points of the 0.6B GPU model Dripper, while `base` closes that gap to 1.3 points), and sits within
 0.6 points of `rs-trafilatura` on WCXB Dev (`base` within 0.4), both ahead of `MinerU-HTML 0.6B`
 and `ReaderLM-v2 1.5B`.
@@ -61,9 +63,10 @@ by page difficulty:
 | `Dripper 0.6B` | GPU | 0.8779 | — | — | — |
 | **`htmlsift base`** | **GPU** | **0.8650** | — | — | — |
 | **`htmlsift mini`** | **CPU** | **0.8461** | **0.8903** | **0.8466** | **0.8009** |
+| `trafilatura 2.4.0` | CPU | 0.7234 | — | — | — |
 | `magic-html` | CPU | 0.7138 | — | — | 0.6434 |
 | `readability` | CPU | 0.6543 | — | — | — |
-| `trafilatura` | CPU | 0.6402 | — | — | — |
+| `trafilatura` (WMB paper) | CPU | 0.6402 | — | — | — |
 | `resiliparse` | CPU | 0.6290 | — | — | — |
 
 On Hard pages, `mini` is +15.8 points above `magic-html`.
@@ -77,7 +80,8 @@ scores text, code, math formulas, and tables separately:
 | **`htmlsift base`** | **GPU** | **0.6544** | **0.7748** | **0.7941** | **0.6921** | **0.3849** | **0.6261** |
 | **`htmlsift mini`** | **CPU** | **0.6322** | **0.7666** | **0.8168** | **0.6861** | **0.3293** | **0.5619** |
 | `magic-html` | CPU | 0.4996 | — | — | — | — | — |
-| `trafilatura` (md) | CPU | 0.4013 | — | — | — | — | — |
+| `trafilatura 2.4.0` (md) | CPU | 0.4821 | 0.8145 | 0.4134 | 0.6904 | 0.1804 | 0.3121 |
+| `trafilatura` (md, 2.0.0) | CPU | 0.4013 | — | — | — | — | — |
 | `resiliparse` | CPU | 0.2898 | — | — | — | — | — |
 
 </details>
@@ -94,7 +98,8 @@ the public WCXB leaderboard baselines:
 | **`htmlsift base`** | **0.8549** | **0.8736** |
 | **`htmlsift mini`** | **0.8526** | **0.8680** |
 | `MinerU-HTML 0.6B` (GPU) | 0.827 | — |
-| `trafilatura` | 0.791 | 0.833 |
+| `trafilatura 2.4.0` | 0.8221 | 0.8643 |
+| `trafilatura` (leaderboard) | 0.791 | 0.833 |
 | `dom-smoothie` | 0.762 | 0.808 |
 | `ReaderLM-v2 1.5B` (GPU) | 0.741 | — |
 | `readability` | 0.675 | 0.726 |
@@ -127,7 +132,8 @@ ROUGE-L F1 over the 5 languages; heuristics run under `bench/accuracy/heuristics
 | `readability` | 0.8904 | 0.9545 | 0.8401 | 0.8412 | 0.9217 | 0.8946 |
 | **`htmlsift base`** | **0.8615** | 0.8722 | 0.8106 | 0.7783 | 0.9083 | **0.9382** |
 | **`htmlsift mini`** | **0.8576** | 0.8995 | **0.8572** | 0.7456 | 0.8816 | 0.9042 |
-| `trafilatura` | 0.8255 | 0.8812 | 0.8050 | 0.7275 | 0.8859 | 0.8277 |
+| `trafilatura 2.4.0` | 0.8268 | 0.8607 | 0.8065 | 0.7342 | 0.8864 | 0.8460 |
+| `trafilatura 2.2.0` | 0.8255 | 0.8812 | 0.8050 | 0.7275 | 0.8859 | 0.8277 |
 | `resiliparse` | 0.7094 | 0.7383 | 0.7162 | 0.5556 | 0.7898 | 0.7469 |
 
 Precision / recall: `0.8097 / 0.9697` (`base`) and `0.8226 / 0.9493` (`mini`). Both models clear
@@ -185,7 +191,7 @@ tier, not raw speed (see [Scope & honesty](#scope--honesty)).
 | method | median ms | pages/s | WMB 7,809 ROUGE-5 | RAM after load |
 |---|---:|---:|---:|---|
 | **`htmlsift mini` (0.4.0)** | **~33** | **~30** | **0.8461** | ~200 MB (~275 MB steady) |
-| `trafilatura` | 44.0 | 22.7 | 0.6402 | 48 MB |
+| `trafilatura` (2.2 / board) | 44.0 | 22.7 | 0.6402 | 48 MB |
 | `readability` | 31.1 | 32.2 | 0.6543 | 34 MB |
 | `resiliparse` | 2.2 | 453.6 | 0.6290 | 26 MB |
 

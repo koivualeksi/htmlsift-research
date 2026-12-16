@@ -99,6 +99,16 @@ WMB 7,809 — is strictly zero-shot at default settings (threshold `0.5`). WMB 7
 |---|---|---|---|---|---|
 | **base 0.4.0** (`954f6d0`) | **0.8650** | **0.6544** | **0.8549** | **0.8736** | **0.8615** |
 | **mini 0.4.0** (`954f6d0`) | **0.8461** | **0.6322** | **0.8526** | **0.8680** | **0.8576** |
+| `trafilatura 2.4.0` (`lxml 6.2.1`) | 0.7234 | 0.4821 | 0.8221 | 0.8643 | 0.8268 |
+
+For `trafilatura 2.4.0` (default settings, Linux, `lxml 6.2.1`), WMB 7,809 scores `output_format="html"`
+through the same fresh `HTML2TextWrapper` (direct `output_format="markdown"` scores `0.6771`; WMB
+test545 `html -> HTML2TextWrapper` is `0.8040`, vs `0.7525` on `2.2.0`); WMB 545 fine-grained
+(`output_format="markdown"`, `USE_LLM=true` via OpenRouter `deepseek/deepseek-chat`) scores `0.4821`
+(`text_edit` 0.8145 / `code_edit` 0.4134 / `formula_edit` 0.6904 / `table_edit` 0.1804 / `table_TEDS`
+0.3121); WCXB Dev/Test use official `evaluate.py --per-type` (matching the maintainer's reported
+`0.822` / `0.864`); DAnIEL macro is `el` 0.8607 / `pl` 0.8065 / `ru` 0.7342 / `en` 0.8864 / `zh`
+0.8460 (vs `0.8255` on `2.2.0`).
 
 The `mini` row is measured on Linux through the `htmlsift` package with lxml 6.2.1 (libxml2 2.14.6,
 the training parser; this repo's pinned lxml 6.1.1 bundles the same libxml2). Its WMB 7,809 score

@@ -519,7 +519,7 @@ def tiers():
           ("SIZE", "~43 MB download", "~35 MB mmap table; ~200 MB RAM loaded (~275 MB steady)"),
           ("RUNTIME", "onnxruntime, tokenizers, lxml, numpy", None),
           ("SPEED", "CPU ~33 ms / page (~30 pg/s)", "1 thread, 2 vCPU / 4 GB container (Intel i7-6820HQ)")],
-         [("WMB 7,809, ROUGE-5", "0.8461", "+20.6 vs trafilatura"),
+         [("WMB 7,809, ROUGE-5", "0.8461", "+12.3 vs traf 2.4.0"),
           ("WMB 545, fine-grained", "0.6322", "text .767 · code .817"),
           ("WCXB Test, word-F1", "0.8680", "Dev 0.8526 (n=1,497)"),
           ("DAnIEL, ROUGE-L", "0.8576", "5 langs, macro")],
@@ -820,7 +820,7 @@ def data_efficiency():
 # WMB full 7,809 ROUGE-5 (zero-shot) + results/speed-wmb.md (2 vCPU / 4 GB container, 1 thread):
 # (name, median ms, mean ms, WMB 7,809 ROUGE-5, color_key)
 SPEED = [("htmlsift mini", 32.9, 69.8, 0.8461, "AMBER"), ("readability", 31.1, 57.1, 0.6543, "GRAYC"),
-         ("trafilatura", 44.0, 99.6, 0.6402, "GRAYC"), ("resiliparse", 2.2, 5.5, 0.6290, "GRAYC")]
+         ("trafilatura (2.2/board)", 44.0, 99.6, 0.6402, "GRAYC"), ("resiliparse", 2.2, 5.5, 0.6290, "GRAYC")]
 SIZE_DEP = [("<1k", 140, 2.2), ("1k-4k", 248, 1.8), ("4k-16k", 120, 1.5), ("16k-32k", 21, 1.4), (">32k", 15, 0.9)]
 DRIPPER_WMB_ALL = 0.8779  # GPU 0.6B LLM reference on full WMB 7,809
 
@@ -879,8 +879,8 @@ def cpu_speed_accuracy():
         s.text(x + cw - 22, sy + 76, f"{r:.1f}x", 12, INK, "end", 700, mono=True)
         s.text(x + 10, sy + 94, f"n = {n}", 9, FAINT, mono=True)
 
-    s.footer(sy + strip_h + 20, "20.6 ROUGE-5 points over trafilatura zero-shot, at heuristic speed.",
-             "Within 3.2 points of the 0.6B GPU model Dripper while running on one CPU core.",
+    s.footer(sy + strip_h + 20, "12.3 to 20.6 ROUGE-5 points over trafilatura zero-shot, at heuristic speed.",
+             "Within 3.2 points of Dripper 0.6B (GPU) on one CPU core. trafilatura 2.4.0 scores 0.7234 on WMB 7,809 (speed above is 2.2.0 on i7-6820HQ).",
              "source: WMB full 7,809 zero-shot eval (htmlsift 0.4.0 mini @ 954f6d0, fresh HTML2TextWrapper) + results/speed-wmb.md (2 vCPU / 4 GB container)")
     s.save("cpu_speed_accuracy.svg")
 

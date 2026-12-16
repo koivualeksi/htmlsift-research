@@ -115,7 +115,7 @@ fully reproducible from published sources.
 
 **Complex HTML tables remain a GPU LLM strength.** On WMB 545 fine-grained (`output="markdown"`,
 `USE_LLM=true`), `0.4.0 base` (`0.6544`) and `mini` (`0.6322`) clear every CPU heuristic
-(`magic-html` 0.4996, `trafilatura` 0.4013) but trail `MinerU-HTML 0.6B` (`0.8256`), with the
+(`magic-html` 0.4996, `trafilatura 2.4.0` 0.4821 / `2.0.0` 0.4013) but trail `MinerU-HTML 0.6B` (`0.8256`), with the
 largest gap on `table_edit` / `table_TEDS` at ~15× higher throughput.
 
 **The GPU number is sustained throughput at near-equal accuracy, not the median-latency
