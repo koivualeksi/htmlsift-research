@@ -88,7 +88,9 @@ package release, run `tools/fingerprint.py` against it (install the branch from 
 - **Read results down a column, never across a row.** The benchmarks encode different
   labelling policies, so cross-board numbers are policy comparisons, not model rankings.
   No model is trained on a board it is scored against.
-- **No full-set WMB number for WMB-trained models.** Training on WMB uses 6,548 of 7,809; full-set boards are cited as context only, and every baseline is re-run under this harness. Zero-shot models trained outside WMB (e.g. `neutral`) may report full-set WMB (`fold="all"`) alongside `test545`.
+- **Zero-shot vs. in-domain WMB/WCXB splits:**
+  - **In-domain (training on WMB or WCXB):** Internal `train`/`val`/`test` splits (`splits.json`) exist **solely** for training and data-efficiency ladders on that board. Never report full-set WMB (`fold="all"`) for a WMB-trained model (training uses 6,548 of 7,809).
+  - **Zero-shot (models trained outside the target board, e.g. `neutral`):** Always evaluate on **all data** of the public board — **WMB 7,809 ROUGE-5 (`fold="all"`)**, **WCXB `dev` (1,497) + `test` (511)**, and **DAnIEL (1,689)**. Never evaluate zero-shot models on WMB's internal `val` (732) or `test` (544) ROUGE-5 splits (WMB 545 is only for the fine-grained `USE_LLM` benchmark). `bench/accuracy/predict.py` enforces this by default.
 - **Never commit data, weights, caches, or run outputs.** Corpora are read from
   configured paths. `data/` is ignored in full.
 
