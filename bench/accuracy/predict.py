@@ -53,6 +53,31 @@ def _run_board(ck, tok, infer_fn, cap, board, out, fold, limit):
     return s
 
 
+def _resolve_fold(board, trained_on, requested_fold, allow_internal_split=False):
+    """Resolve the eval fold and guard against misusing WMB's internal train/val/test split.
+
+    WMB's internal val (732) / test (544) folds exist solely for WMB-trained models. Zero-shot
+    models (trained outside WMB) default to fold='all' (full WMB 7,809 ROUGE-5) and refuse
+    internal folds unless --allow-internal-split is explicitly passed. Conversely, WMB-trained
+    models default to fold='test' and refuse fold='all' (train leakage).
+    """
+    if board == "wmb":
+        if trained_on == "wmb":
+            fold = requested_fold or "test"
+            if fold == "all":
+                raise SystemExit("refusing --fold all on wmb for a wmb-trained model (train leakage)")
+            return fold
+        fold = requested_fold or "all"
+        if fold != "all" and not allow_internal_split:
+            raise SystemExit(
+                f"refusing internal WMB split --fold {fold!r} for zero-shot eval "
+                f"(trained_on={trained_on!r}); zero-shot WMB must use --fold all (full 7,809). "
+                "Pass --allow-internal-split only to reproduce legacy generalization tables."
+            )
+        return fold
+    return requested_fold or "test"
+
+
 def main():
     load_dotenv()
     ap = argparse.ArgumentParser()
@@ -63,7 +88,11 @@ def main():
     ap.add_argument("--out", help="probs jsonl (--ckpt mode; auto-derived for --model)")
     ap.add_argument("--boards", default=",".join(BOARDS), help="boards to run (--model mode)")
     ap.add_argument("--seeds", type=int, default=3, help="seeds to run (--model mode)")
-    ap.add_argument("--fold", default="test")
+    ap.add_argument("--fold", default=None,
+                    help="fold to score (default: 'all' for zero-shot wmb, 'test' otherwise)")
+    ap.add_argument("--allow-internal-split", action="store_true",
+                    help="allow scoring a zero-shot model on WMB's internal val/test folds "
+                         "(legacy generalization table reproduction only)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--push", action="store_true",
@@ -82,6 +111,7 @@ def main():
         trained_on, arm = parts
         mid = args.model + ("-int8" if args.table_int8 else "")   # cell identity; the ckpt still loads from arm
         boards = args.boards.split(",")
+        folds = {b: _resolve_fold(b, trained_on, args.fold, args.allow_internal_split) for b in boards}
         smoke = args.limit is not None
         if args.push:
             if smoke:
@@ -96,12 +126,13 @@ def main():
                 ck["int8"] = True                       # quantize the frozen table; head weights unchanged
             tok, infer_fn, _kind, cap = build_infer(ck, dev)
             for board in boards:
+                fold = folds[board]
                 config = {"recipe": "predict", "board": board, "model": mid,
                           "trained_on": trained_on, "eval_board": board, "seed": seed,
-                          "fold": args.fold}
+                          "fold": fold}
                 folder = runs.start("generalization", launch, config, kind="eval", smoke=smoke)
                 out = ROOT / "data" / "runs" / board / "probs" / f"{mid}_s{seed}.jsonl"
-                s = _run_board(ck, tok, infer_fn, cap, board, out, args.fold, args.limit)
+                s = _run_board(ck, tok, infer_fn, cap, board, out, fold, args.limit)
                 runs.finish(folder, {k: s[k] for k in ("n", "prec", "rec", "f1", "by_lang", "by_type", "subsets")
                                      if k in s})
                 if args.push:
@@ -110,12 +141,14 @@ def main():
         if not (args.benchmark and args.out):
             raise SystemExit("--ckpt needs --benchmark and --out")
         ck = resolve_ckpt(args.ckpt, dev)
+        trained_on = ck.get("board") or ("wmb" if str(args.ckpt).startswith("wmb/") else None)
+        fold = _resolve_fold(args.benchmark, trained_on, args.fold, args.allow_internal_split)
         if args.table_int8:
             if ck.get("kind") != "table":
                 raise SystemExit("--table-int8 applies to a table keeper only")
             ck["int8"] = True
         tok, infer_fn, _kind, cap = build_infer(ck, dev)
-        _run_board(ck, tok, infer_fn, cap, args.benchmark, Path(args.out), args.fold, args.limit)
+        _run_board(ck, tok, infer_fn, cap, args.benchmark, Path(args.out), fold, args.limit)
 
 
 if __name__ == "__main__":

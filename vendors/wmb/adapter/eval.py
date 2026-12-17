@@ -8,11 +8,13 @@ model forward lives in its own module and reaches this scorer only as a per-bloc
 file.
 
 Folds:
-  test (default) -- the 545 board (both 529 + test-only 16). cmc n=544;
-    2fe1c202 has no convert_main_content, so it drops out of the cmc mean.
-    groundtruth_content is scored as a secondary table.
-  val            -- the 732 pool val pages. cmc n=732 (all labeled); the pool
-    carries no groundtruth_content, so there is no secondary table.
+  all            -- the full WMB 7,809 ROUGE-5 board. ALWAYS use this for zero-shot
+    models (trained outside WMB, e.g. neutral). Never use for WMB-trained models.
+  test (default) -- WMB-training split only: the 545 held-out board (both 529 + test-only
+    16; cmc n=544, 2fe1c202 has no convert_main_content). groundtruth_content is scored as
+    a secondary table. Do NOT report ROUGE-5 on this fold for zero-shot models.
+  val            -- WMB-training split only: the 732 pool val pages (cmc n=732). Do NOT
+    report ROUGE-5 on this fold for zero-shot models.
 
 Prediction sources:
   oracle (default) -- gold labels from blocks.jsonl. Bounds every model result
@@ -22,8 +24,8 @@ Prediction sources:
   --selectall      -- every block selected: the floor a model must clear. A
     baseline, not a gate -- no assertion.
 
-  python vendors/wmb/adapter/eval.py [--fold test|val]
-  python vendors/wmb/adapter/eval.py --fold val --probs data/eval/val_probs.jsonl
+  python vendors/wmb/adapter/eval.py --fold all --probs data/eval/all_probs.jsonl  # zero-shot
+  python vendors/wmb/adapter/eval.py [--fold test|val]                             # WMB-trained only
 """
 
 import argparse
