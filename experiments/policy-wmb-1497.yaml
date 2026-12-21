@@ -1,0 +1,12 @@
+# Annotation-policy ablation: base (311m-10-fABC) on 1,497 WMB pages (499 simple / 499 mid / 499 hard).
+name: policy-wmb-1497
+recipe: finetune
+board: wmb
+feats: ABC
+train_limit: 1497
+train_stratify: equal
+epochs: 4
+freeze_emb: true
+keep: true
+export_test: true
+seeds: 1

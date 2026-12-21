@@ -1,0 +1,10 @@
+# Annotation-policy ablation: base (311m-10-fABC) on full WCXB dev (1,497 pages).
+name: policy-wcxb
+recipe: finetune
+board: wcxb
+feats: ABC
+epochs: 4
+freeze_emb: true
+keep: true
+export_test: true
+seeds: 1

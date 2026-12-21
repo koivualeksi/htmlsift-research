@@ -84,14 +84,20 @@ def _pages(ctx, cfg, arm, ck=None):
 
     def build():
         tok = AutoTokenizer.from_pretrained(arm["model"])
-        ids = b.train_subset(cfg["train_limit"]) if cfg["train_limit"] is not None else None
+        if cfg["train_limit"] is not None:
+            ids = (b.train_subset(cfg["train_limit"], equal=True)
+                   if cfg.get("train_stratify") == "equal"
+                   else b.train_subset(cfg["train_limit"]))
+        else:
+            ids = None
         fz, zstats = _feats(cfg, b, ids, ck)
         train_p = b.build_pages(tok, "train", WINDOW, arm["cap"], fz, ctx.limit, ids=ids)
         val_p = b.build_pages(tok, "val", WINDOW, arm["cap"], fz, ctx.limit)
         return tok, (train_p, val_p, b.build_val_scorer(val_p, ctx.eval_workers)), fz, zstats
 
     key = (cfg["board"], cfg["holdout"], cfg["model"], cfg["cap"], cfg["feats"],
-           cfg["train_limit"], cfg.get("init") if arm["feats"] else None)
+           cfg["train_limit"], cfg.get("train_stratify", "val"),
+           cfg.get("init") if arm["feats"] else None)
     return cached(ctx, "pages", key, build)
 
 
@@ -152,6 +158,12 @@ def run(cfg, ctx):
         del ck
     if cfg["qat_w8a8"]:
         patch_qat_w8a8(enc)
+    if cfg.get("freeze_emb"):
+        if hasattr(enc, "gradient_checkpointing_enable"):
+            enc.gradient_checkpointing_enable()
+        for n, p in enc.named_parameters():
+            if "embeddings" in n:
+                p.requires_grad_(False)
     ckpt = ctx.folder / "ckpt.pt" if cfg["keep"] else None
     hp = {"head_lr": arm["head_lr"]} if "head_lr" in arm else {}
     if cfg.get("enc_lr") is not None:

@@ -16,10 +16,12 @@ import yaml
 # run's config, so a run.yaml stays complete if a default here later changes.
 DEFAULTS = {
     "finetune": {"model": "311m", "layers": 10, "head": "bigru", "feats": None, "cap": 0,
-                 "hidden": 256, "epochs": 4, "steps": None, "init": None, "train_limit": None, "holdout": None,
+                 "hidden": 256, "epochs": 4, "steps": None, "init": None, "train_limit": None,
+                 "train_stratify": "val", "holdout": None,
                  "enc_lr": None, "head_lr": None,
                  "pos_weight": None, "smooth_weight": 0.0, "page_f1": 0.0,
                  "ema": 0.0, "ema_warmup": False, "grad_accum": 1,
+                 "freeze_emb": False,
                  "qat_w8a8": False, "quant_eval": False,
                  "export_test": True, "keep": False},
     "table": {"model": "311m", "emb": "fp32", "head": "bigru", "feats": "ABC",
@@ -122,6 +124,13 @@ def check(cfg):
         ga = cfg.get("grad_accum", 1)
         if not isinstance(ga, int) or isinstance(ga, bool) or ga < 1:
             raise ValueError(f"grad_accum must be a positive int, got {ga!r}")
+        ts = cfg.get("train_stratify", "val")
+        if ts not in ("val", "equal"):
+            raise ValueError(f"train_stratify must be 'val' or 'equal', got {ts!r}")
+        if ts == "equal" and (cfg.get("train_limit") is None or cfg["board"] != "wmb"):
+            raise ValueError("train_stratify='equal' requires board='wmb' and train_limit")
+        if not isinstance(cfg.get("freeze_emb", False), bool):
+            raise ValueError(f"freeze_emb must be true or false, got {cfg.get('freeze_emb')!r}")
     if cfg["recipe"] == "table":
         if cfg["emb"] not in EMBS:
             raise ValueError(f"unknown emb {cfg['emb']!r}; one of {EMBS}")
