@@ -177,6 +177,23 @@ def test_finetune_objective_keys():
         S.Spec(name="x", recipe="finetune", board="neutral", fixed={"grad_accum": 0})
 
 
+def test_finetune_policy_ablation_keys():
+    with pytest.raises(ValueError, match="train_stratify must be"):
+        S.Spec(name="x", recipe="finetune", board="wmb",
+               fixed={"train_limit": 1497, "train_stratify": "uniform"})
+    with pytest.raises(ValueError, match="requires board='wmb' and train_limit"):
+        S.Spec(name="x", recipe="finetune", board="wmb", fixed={"train_stratify": "equal"})
+    with pytest.raises(ValueError, match="requires board='wmb' and train_limit"):
+        S.Spec(name="x", recipe="finetune", board="wcxb",
+               fixed={"train_limit": 1000, "train_stratify": "equal"})
+    with pytest.raises(ValueError, match="freeze_emb must be"):
+        S.Spec(name="x", recipe="finetune", board="wmb", fixed={"freeze_emb": 1})
+    run = S.expand(S.Spec(name="x", recipe="finetune", board="wmb", seeds=1,
+                          fixed={"train_limit": 1497, "train_stratify": "equal", "freeze_emb": True}))[0]
+    assert run["train_stratify"] == "equal"
+    assert run["freeze_emb"] is True
+
+
 def test_run_yaml_from_before_a_key_passes_check():
     # A run.yaml written before len_cap etc. existed ran with them off; re-running it
     # from that yaml must not fail on the missing keys.

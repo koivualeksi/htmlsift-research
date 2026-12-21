@@ -43,8 +43,9 @@ class WMBBenchmark:
         self._feats = None               # raw feats.jsonl {tid: [n, K]}, loaded once
         self._folds = {}                 # fold -> (pages, blocks), cached for score_fold
 
-    def train_subset(self, n, seed=20260815):
-        """Stratified subset of the training pool, matched to val's level distribution.
+    def train_subset(self, n, seed=20260815, equal=False):
+        """Stratified subset of the training pool, matched to val's level distribution
+        (or equal counts per level when equal=True).
 
         Returns a set of n track_ids (or all training ids if n >= pool size). Subsets
         are nested: train_subset(250) is a strict subset of train_subset(500), etc.,
@@ -71,9 +72,12 @@ class WMBBenchmark:
         pool_size = sum(len(v) for v in train_by_level.values())
         n = min(n, pool_size)
 
-        # val fractions per level; levels in train but not val get target 0
-        val_total = sum(val_level_counts.values())
-        target_frac = {lv: val_level_counts.get(lv, 0) / val_total for lv in train_by_level}
+        if equal:
+            target_frac = {lv: 1.0 / len(train_by_level) for lv in train_by_level}
+        else:
+            # val fractions per level; levels in train but not val get target 0
+            val_total = sum(val_level_counts.values())
+            target_frac = {lv: val_level_counts.get(lv, 0) / val_total for lv in train_by_level}
 
         # Bresenham interleave: greedily pick from the most underrepresented level
         cursor = {lv: 0 for lv in train_by_level}

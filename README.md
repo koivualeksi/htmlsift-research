@@ -346,6 +346,13 @@ Full treatment in [`docs/annotation-divergence.md`](docs/annotation-divergence.m
 [`docs/divergence-examples.md`](docs/divergence-examples.md); the full WMB-vs-WCXB cross-board
 research matrix is in [`results/generalization.md`](results/generalization.md).
 
+For the controlled `n = 1,497` 3-way policy ablation across WMB, Neutral, and WCXB — including
+how benchmark policies invert Datatrove (FineWeb / FineWeb-2) and NVIDIA NeMo Curator 1.4.0
+yields via `<h1>` classifier coupling and line-level stopword filtering — see
+[Main Content Is a Policy: Why HTML Benchmarks and Pre-Training Pipelines Disagree](https://koivualeksi.github.io/blog/main-content-is-a-policy/)
+(reproduced for the two public arms by [`experiments/policy-wmb-1497.yaml`](experiments/policy-wmb-1497.yaml)
+and [`experiments/policy-wcxb.yaml`](experiments/policy-wcxb.yaml)).
+
 ## What we tried
 
 Summary of the architecture, objective, quantization, and `0.4.0` training/export levers evaluated
