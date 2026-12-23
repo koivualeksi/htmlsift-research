@@ -41,6 +41,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import torch
 from dotenv import load_dotenv
 from htmlsift.core.features import feature_dim
@@ -49,8 +50,8 @@ from transformers import AutoConfig
 
 from core.loader import resolve_ckpt
 from core.model import build_encoder, build_head
-from export.build import build_mini, build_struct
-from export.gate import parity, parity_struct
+from export.build import build_mini, build_struct, build_struct_numpy
+from export.gate import parity, parity_struct, parity_struct_numpy
 from export.infer import CHUNK
 
 RELEASE_REPO = "koivualeksi/htmlsift-release"
@@ -67,11 +68,19 @@ def _write_json(path, obj):
     path.write_text(json.dumps(obj, indent=2), encoding="utf-8")
 
 
-def _write_tokenizer(model, out):
+def _write_tokenizer(model, out, tokenizer_dir=None):
     """tokenizer.json plus a byte-reproducible tokenizer.json.gz (mtime 0, no name in the
-    header), so rebuilding an unchanged bundle uploads nothing new."""
+    header), so rebuilding an unchanged bundle uploads nothing new. When tokenizer_dir is
+    given, reads the pre-built (e.g. pruned) tokenizer.json(.gz) from that directory."""
     plain = out / "tokenizer.json"
-    shutil.copyfile(hf_hub_download(model, "tokenizer.json"), plain)
+    if tokenizer_dir is not None:
+        tdir = Path(tokenizer_dir)
+        gz_src = tdir / "tokenizer.json.gz"
+        plain_src = tdir / "tokenizer.json"
+        raw = gzip.decompress(gz_src.read_bytes()) if gz_src.exists() else plain_src.read_bytes()
+        plain.write_bytes(raw)
+    else:
+        shutil.copyfile(hf_hub_download(model, "tokenizer.json"), plain)
     with open(out / "tokenizer.json.gz", "wb") as f, \
             gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=f, mtime=0) as gz:
         gz.write(plain.read_bytes())
@@ -108,7 +117,7 @@ def _zscore_dict(z):
     return {"mean": [float(x) for x in mean], "std": [float(x) for x in std]}
 
 
-def cmd_mini(push, ckpt=None):
+def cmd_mini(push, ckpt=None, tokenizer_dir=None, onnx_struct=False):
     keeper_ref = ckpt or f"{MINI_BOARD}/ckpt/{MINI_ARM}_s{MINI_SEED}.pt"
     ck = resolve_ckpt(keeper_ref, torch.device("cpu"))
     is_struct = ck.get("variant") == "TS" or ck.get("arch") == "struct"
@@ -118,20 +127,39 @@ def cmd_mini(push, ckpt=None):
     out.mkdir(parents=True, exist_ok=True)
 
     if is_struct:
-        table_p, struct_p, head_p, emb, head = build_struct(ck, out)
-        sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB"
-                           for p in sorted(out.iterdir()))
-        print(f"built {sizes} (struct r{emb.hidden_size})", flush=True)
+        old_ids = None
+        if tokenizer_dir is not None:
+            oids_p = Path(tokenizer_dir) / "old_ids.npy"
+            if oids_p.exists():
+                old_ids = np.load(oids_p)
 
-        for chunk in (CHUNK, 16):                     # refuse to ship on drift, across chunk edges too
-            flips, n, dp = parity_struct(table_p, struct_p, head_p, emb, head, chunk=chunk)
-            if flips:
-                raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
-                                 "built graph drifts from torch")
-            print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk} (max |dp| {dp:.1e})",
+        if onnx_struct:
+            table_p, struct_p, head_p, emb, head = build_struct(ck, out)
+            sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB"
+                               for p in sorted(out.iterdir()))
+            print(f"built {sizes} (struct onnx r{emb.hidden_size})", flush=True)
+            for chunk in (CHUNK, 16):
+                flips, n, dp = parity_struct(table_p, struct_p, head_p, emb, head, chunk=chunk)
+                if flips:
+                    raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
+                                     "built graph drifts from torch")
+                print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk} (max |dp| {dp:.1e})",
+                      flush=True)
+        else:
+            table_p, head_npz_p, emb, head = build_struct_numpy(ck, out, old_ids=old_ids)
+            sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.2f} MB"
+                               for p in sorted(out.iterdir()))
+            print(f"built {sizes} (struct numpy fp16 r{emb.hidden_size} V={emb.tok.weight.shape[0]:,})",
                   flush=True)
+            for chunk in (CHUNK, 16):
+                flips, n, dp = parity_struct_numpy(table_p, head_npz_p, emb, head, chunk=chunk)
+                if flips:
+                    raise SystemExit(f"NumPy parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
+                                     "built bundle drifts from torch")
+                print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk} (max |dp| {dp:.1e})",
+                      flush=True)
 
-        _write_tokenizer(ck.get("model", DEFAULT_BACKBONE), out)
+        _write_tokenizer(ck.get("model", DEFAULT_BACKBONE), out, tokenizer_dir=tokenizer_dir)
         _write_json(out / "manifest.json", {
             "mode": "mini",
             "arch": "struct",
@@ -141,6 +169,7 @@ def cmd_mini(push, ckpt=None):
             "cap": 0,
             "rank": int(ck.get("rank", emb.hidden_size)),
             "quant": ck.get("quant", "int4_asym"),
+            "vocab_size": int(emb.tok.weight.shape[0]),
             "zscore": _zscore_dict(ck["zscore"]),
             "source": _provenance(keeper_ref),
         })
@@ -239,11 +268,16 @@ def main():
     ap.add_argument("--push", action="store_true", help=f"upload the bundle to {RELEASE_REPO}")
     ap.add_argument("--ckpt", default=None,
                     help="override keeper ref (local path or models-repo relative)")
+    ap.add_argument("--tokenizer-dir", default=None,
+                    help="directory holding pruned tokenizer.json(.gz) and old_ids.npy")
+    ap.add_argument("--onnx", action="store_true",
+                    help="build legacy ONNX struct bundle instead of pure-NumPy fp16")
     args = ap.parse_args()
     if args.push:
         load_dotenv(ROOT / ".env")
     if args.artifact == "mini":
-        cmd_mini(args.push, ckpt=args.ckpt)
+        cmd_mini(args.push, ckpt=args.ckpt, tokenizer_dir=args.tokenizer_dir,
+                 onnx_struct=args.onnx)
     else:
         cmd_base(args.push)
 

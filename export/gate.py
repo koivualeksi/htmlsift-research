@@ -30,7 +30,7 @@ from core.struct_head import (
     STRUCT_PATH,
     infer_struct_page,
 )
-from export.infer import CHUNK, load_mini, load_struct
+from export.infer import CHUNK, load_mini, load_struct, load_struct_numpy
 
 
 def _compare(infer_fn, emb, head, pages):
@@ -134,6 +134,24 @@ def parity_struct_pages(table_p, struct_p, head_p, emb, head, pages, chunk=CHUNK
     """parity_struct() over real prepared pages; returns (flips, n, max_dp)."""
     return _compare_struct(
         load_struct(table_p, struct_p, head_p, chunk=chunk),
+        emb, head, pages,
+    )
+
+
+def parity_struct_numpy(table_p, head_npz_p, emb, head, trials=20, seed=0, chunk=CHUNK):
+    """Compare the pure-NumPy fp16 StructNet + BiGRU bundle against the torch reference
+    (emb, head) over random pages + 2*CHUNK+1; return (flips, n, max_dp)."""
+    V = emb.tok.weight.shape[0]
+    return _compare_struct(
+        load_struct_numpy(table_p, head_npz_p, chunk=chunk),
+        emb, head, _random_struct_pages(V, trials, seed),
+    )
+
+
+def parity_struct_numpy_pages(table_p, head_npz_p, emb, head, pages, chunk=CHUNK):
+    """parity_struct_numpy() over real prepared pages; returns (flips, n, max_dp)."""
+    return _compare_struct(
+        load_struct_numpy(table_p, head_npz_p, chunk=chunk),
         emb, head, pages,
     )
 

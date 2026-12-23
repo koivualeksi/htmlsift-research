@@ -35,7 +35,7 @@ from core.struct_head import (
     lowrank_table_int4_asym,
     unpack_int4_asym,
 )
-from export.paths import mini_paths, struct_paths
+from export.paths import mini_paths, struct_numpy_paths, struct_paths
 
 IR_VERSION = 10                                     # onnxruntime CUDA-12 build (1.22) supports max IR 10
 
@@ -298,3 +298,53 @@ def build_struct(ck, out_dir):
         _save_ir(out)
 
     return table_p, struct_p, (fwd_p, bwd_p), emb, head
+
+
+def build_struct_numpy(ck, out_dir, old_ids=None):
+    """Build a 0.5.0+ pure-NumPy StructNet + BiGRU bundle under out_dir from keeper ck;
+    return (table_p, head_npz_p, emb, head).
+
+    Writes mini-table-{q4,scale,min}.npy (optionally sliced by `old_ids` for a pruned
+    tokenizer) and mini-head-fp16.npz (compressed fp16 StructHead weights), and returns
+    the torch reference (TableEmbedder, StructHead) for export/gate.py."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table_p, head_npz_p = struct_numpy_paths(out_dir)
+
+    if "table_q" in ck and "table_min" in ck:
+        q4 = np.asarray(ck["table_q"], dtype=np.uint8)
+        scale = np.asarray(ck["table_scale"], dtype=np.float16)
+        vmin = np.asarray(ck["table_min"], dtype=np.float16)
+    elif ck.get("proj") is not None and ck.get("model") is not None:
+        fp32_emb = build_table_embedder(ck["model"], int8=False)
+        q4_t, scale_t, vmin_t = lowrank_table_int4_asym(
+            fp32_emb.tok.weight, fp32_emb.norm, ck["proj"])
+        q4, scale, vmin = q4_t.numpy(), scale_t.numpy(), vmin_t.numpy()
+    else:
+        raise ValueError("struct keeper must carry (table_q, table_scale, table_min) or (model, proj)")
+
+    if old_ids is not None:
+        idx = np.asarray(old_ids, dtype=np.int64)
+        q4, scale, vmin = q4[idx], scale[idx], vmin[idx]
+    _table_npy_q4(q4, scale, vmin, table_p)
+
+    rank = int(q4.shape[1] * 2)
+    deq = unpack_int4_asym(q4, scale, vmin)
+    emb = TableEmbedder(torch.nn.Embedding.from_pretrained(deq, freeze=True),
+                        torch.nn.Identity(), rank).eval()
+
+    st = ck["state"]
+    hidden = st["gru.weight_hh_l0"].shape[1]
+    d_struct = st["struct.mlp.3.weight"].shape[0]
+    head = StructHead(d_text=rank, hidden=hidden, d_struct=d_struct)
+    head.load_state_dict(st)
+    head.eval()
+
+    st_fp16 = {k: v.detach().cpu().numpy().astype(np.float16) for k, v in head.state_dict().items()}
+    np.savez_compressed(head_npz_p, **st_fp16)
+    # Match the fp16-rounded weights the artifact encodes so the parity gate checks
+    # exact forward equivalence between torch and numpy_infer (same contract as build_table_int8).
+    head.load_state_dict({k: torch.from_numpy(v.astype(np.float32)) for k, v in st_fp16.items()})
+    head.eval()
+
+    return table_p, head_npz_p, emb, head

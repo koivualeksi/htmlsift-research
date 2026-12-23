@@ -103,6 +103,13 @@ def load_struct(table_paths, struct_path, head_paths, threads=None, chunk=CHUNK)
     return infer_fn
 
 
+def load_struct_numpy(table_paths, head_npz_path, chunk=CHUNK):
+    """Load a 0.5.0+ pure-NumPy StructNet + BiGRU bundle (int4-asym mmap table +
+    fp16 .npz head) -> infer_fn(page). Mirrors htmlsift.core.numpy_infer.load_struct_numpy."""
+    from htmlsift.core.numpy_infer import load_struct_numpy as _pkg_load
+    return _pkg_load(table_paths, head_npz_path, chunk=chunk)
+
+
 def load_mini(table_path, head_path, threads=None, chunk=CHUNK):
     """The mini artifact -> infer_fn(page) -> per-block probs (np.float32): the same
     (page -> probs) contract as build_infer's table branch, so it drops into the extractor.

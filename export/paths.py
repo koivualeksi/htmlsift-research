@@ -11,7 +11,8 @@ TABLE_MIN = "mini-table-min.npy"             # 0.5.0+: fp16 per-row min [V, 1]
 HEAD = "mini-head-fABC.onnx"                 # single head graph of bundles before 0.4.0
 HEAD_FWD = "mini-head-fABC-fwd.onnx"
 HEAD_BWD = "mini-head-fABC-bwd.onnx"
-STRUCT_ONNX = "mini-struct.onnx"             # 0.5.0+: StructNet (embeddings + MLP -> 64d)
+STRUCT_ONNX = "mini-struct.onnx"             # 0.5.0 ONNX StructNet (legacy)
+HEAD_NPZ = "mini-head-fp16.npz"              # 0.5.0+: pure-NumPy fp16 StructNet + BiGRU head
 
 
 def mini_paths(root):
@@ -28,3 +29,9 @@ def struct_paths(root):
     root = Path(root)
     return ((root / TABLE_Q4, root / TABLE_SCALE, root / TABLE_MIN),
             root / STRUCT_ONNX, (root / HEAD_FWD, root / HEAD_BWD))
+
+
+def struct_numpy_paths(root):
+    """((table_q4, table_scale, table_min), head_npz) under a local dir `root`."""
+    root = Path(root)
+    return ((root / TABLE_Q4, root / TABLE_SCALE, root / TABLE_MIN), root / HEAD_NPZ)
