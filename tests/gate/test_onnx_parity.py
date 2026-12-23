@@ -11,12 +11,19 @@ import numpy as np
 import onnxruntime as ort
 import pytest
 import torch
-import torch.nn as nn
+from torch import nn
 
 from core.model import TableEmbedder, build_head
-from export.build import build_head_onnx, build_head_split, build_table_int8, build_table_lowrank
-from export.gate import parity
-from export.infer import CHUNK, _npy_table
+from core.struct_head import StructHead, pack_int4_asym, unpack_int4_asym
+from export.build import (
+    build_head_onnx,
+    build_head_split,
+    build_struct,
+    build_table_int8,
+    build_table_lowrank,
+)
+from export.gate import parity, parity_struct
+from export.infer import CHUNK, _npy_table, _npy_table_q4
 
 H, V, K, HIDDEN = 32, 200, 3, 16
 
@@ -83,3 +90,29 @@ def test_single_head_onnx_parity_zero_flips(tmp_path):
 
     flips, n, _ = parity(table_p, head_p, emb, ref_head, d_in)
     assert n > 2 * CHUNK and flips == 0
+
+
+@pytest.mark.parametrize("chunk", [CHUNK, 16])
+def test_struct_onnx_parity_zero_flips(tmp_path, chunk):
+    torch.manual_seed(0)
+    r = 8
+    q4, scale, vmin = pack_int4_asym(torch.randn(V, r))
+    head = StructHead(d_text=r, hidden=HIDDEN, d_struct=16)
+    ck = {
+        "variant": "TS",
+        "rank": r,
+        "quant": "int4_asym",
+        "state": head.state_dict(),
+        "table_q": q4.numpy(),
+        "table_scale": scale.numpy(),
+        "table_min": vmin.numpy(),
+    }
+    table_p, struct_p, head_p, ref_emb, ref_head = build_struct(ck, tmp_path)
+    flips, n, dp = parity_struct(table_p, struct_p, head_p, ref_emb, ref_head,
+                                 trials=10, chunk=chunk)
+    assert n > 2 * CHUNK and flips == 0 and dp < 1e-4
+
+    # int4 unpack matches numpy mmap loader bit-for-bit
+    ids = np.random.default_rng(0).integers(0, V, 500).astype(np.int64)
+    assert np.array_equal(_npy_table_q4(*table_p)(ids),
+                          unpack_int4_asym(q4, scale, vmin)[ids].numpy())

@@ -16,12 +16,26 @@ from pathlib import Path
 import numpy as np
 import onnx
 import torch
+from htmlsift.core.features import feature_dim
 from onnx import TensorProto, helper, numpy_helper
 
-from htmlsift.core.features import feature_dim
-from core.model import build_head, build_table_embedder, lowrank_embedder
+from core.model import (
+    TableEmbedder,
+    build_head,
+    build_table_embedder,
+    lowrank_embedder,
+)
 from core.quant import lowrank_table
-from export.paths import mini_paths
+from core.struct_head import (
+    N_ABC,
+    STRUCT_CLS_WORDS,
+    STRUCT_NUM_DIM,
+    STRUCT_PATH,
+    StructHead,
+    lowrank_table_int4_asym,
+    unpack_int4_asym,
+)
+from export.paths import mini_paths, struct_paths
 
 IR_VERSION = 10                                     # onnxruntime CUDA-12 build (1.22) supports max IR 10
 
@@ -202,3 +216,85 @@ def build_mini(ck, out_dir):
     d_in = emb.hidden_size + feature_dim(ck.get("feats"))
     head = build_head_split(ck, d_in, fwd_p, bwd_p)
     return table_p, (fwd_p, bwd_p), emb, head, d_in
+
+
+# ---- 0.5.0+: int4-asym table + StructNet + split BiGRU head ----
+
+def _table_npy_q4(q4, scale, vmin, out):
+    q4_out, scale_out, min_out = out
+    np.save(q4_out, np.ascontiguousarray(q4, dtype=np.uint8))
+    np.save(scale_out, np.ascontiguousarray(scale, dtype=np.float16))
+    np.save(min_out, np.ascontiguousarray(vmin, dtype=np.float16))
+
+
+def build_struct(ck, out_dir):
+    """Build a 0.5.0+ StructNet + split BiGRU bundle under out_dir from keeper ck; return
+    (table_p, struct_p, (fwd_p, bwd_p), emb, head).
+
+    Writes mini-table-{q4,scale,min}.npy and the 3 ONNX graphs (mini-struct.onnx,
+    mini-head-fABC-fwd.onnx, mini-head-fABC-bwd.onnx) at opset 17 / IR 10, and returns
+    the torch reference (TableEmbedder, StructHead) for export/gate.py."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table_p, struct_p, (fwd_p, bwd_p) = struct_paths(out_dir)
+
+    if "table_q" in ck and "table_min" in ck:
+        q4 = np.asarray(ck["table_q"], dtype=np.uint8)
+        scale = np.asarray(ck["table_scale"], dtype=np.float16)
+        vmin = np.asarray(ck["table_min"], dtype=np.float16)
+    elif ck.get("proj") is not None and ck.get("model") is not None:
+        fp32_emb = build_table_embedder(ck["model"], int8=False)
+        q4_t, scale_t, vmin_t = lowrank_table_int4_asym(
+            fp32_emb.tok.weight, fp32_emb.norm, ck["proj"])
+        q4, scale, vmin = q4_t.numpy(), scale_t.numpy(), vmin_t.numpy()
+    else:
+        raise ValueError("struct keeper must carry (table_q, table_scale, table_min) or (model, proj)")
+    _table_npy_q4(q4, scale, vmin, table_p)
+
+    rank = int(q4.shape[1] * 2)
+    deq = unpack_int4_asym(q4, scale, vmin)
+    emb = TableEmbedder(torch.nn.Embedding.from_pretrained(deq, freeze=True),
+                        torch.nn.Identity(), rank).eval()
+
+    st = ck["state"]
+    hidden = st["gru.weight_hh_l0"].shape[1]
+    d_struct = st["struct.mlp.3.weight"].shape[0]
+    head = StructHead(d_text=rank, hidden=hidden, d_struct=d_struct)
+    head.load_state_dict(st)
+    head.eval()
+
+    # 1. mini-struct.onnx
+    struct_mod = copy.deepcopy(head.struct).eval()
+    n_tr = 16
+    torch.onnx.export(
+        struct_mod,
+        (torch.zeros(n_tr, STRUCT_PATH, dtype=torch.long),
+         torch.zeros(n_tr, STRUCT_PATH, STRUCT_CLS_WORDS, dtype=torch.long),
+         torch.zeros(n_tr, N_ABC, dtype=torch.float32),
+         torch.zeros(n_tr, STRUCT_NUM_DIM, dtype=torch.float32)),
+        str(struct_p),
+        input_names=["tags", "cls", "abc", "num"],
+        output_names=["svec"],
+        dynamic_axes={"tags": {0: "n"}, "cls": {0: "n"}, "abc": {0: "n"},
+                      "num": {0: "n"}, "svec": {0: "n"}},
+        opset_version=17,
+        dynamo=False,
+    )
+    _save_ir(struct_p)
+
+    # 2 & 3. mini-head-fABC-fwd.onnx, mini-head-fABC-bwd.onnx (reuses 0.4.0 split_head)
+    d_in = rank + d_struct
+    for part, out in zip(split_head(copy.deepcopy(head)), (fwd_p, bwd_p)):
+        torch.onnx.export(
+            part,
+            (torch.zeros(1, 64, d_in), torch.zeros(1, 1, hidden)),
+            str(out),
+            input_names=["x", "h_in"],
+            output_names=["logits", "h_out"],
+            dynamic_axes={"x": {1: "c"}, "logits": {1: "c"}},
+            opset_version=17,
+            dynamo=False,
+        )
+        _save_ir(out)
+
+    return table_p, struct_p, (fwd_p, bwd_p), emb, head
