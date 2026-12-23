@@ -58,5 +58,17 @@
       "wcxb": "48cfe8a5180cd0c0"
     },
     "total": "de3d2754e2c3ec53"
+  },
+  {
+    "htmlsift": "0.5.0",
+    "source": "pypi",
+    "lxml": "6.1.1",
+    "libxml2": "2.14.6",
+    "boards": {
+      "wmb": "743263e300761cc9",
+      "daniel": "00f4d61df5795651",
+      "wcxb": "fa609e67781dcb74"
+    },
+    "total": "416b3189a07affd4"
   }
 ]

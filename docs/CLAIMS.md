@@ -83,6 +83,26 @@ number below is this repo's own run. The full sweeps regenerate into `results/`:
 A claim about a delivered model is its one shipped seed run through the `htmlsift` package, never
 a seed mean.
 
+#### `0.5.0` (neutral-trained, pure-NumPy `mini`, zero-shot on all public boards)
+
+Release commit `86db114fae0c0f7eac86de3c04a6a9493a4893d2` on `koivualeksi/htmlsift-release`:
+- **`mini`** (`64k` pruned Granite BPE + `r64 int4-asym` mmap table + DOM `StructNet` + fp16 Lockstep BiGRU head, pure NumPy, `4.71 MB` download, `0/4,575` parity flips, no `onnxruntime` dependency).
+- **`base`** unchanged from `0.4.0` (`954f6d0`, `311m-10-fABC`).
+
+Measured on Linux through PyPI `htmlsift==0.5.0` (`lxml 6.1.1`, `libxml2 2.14.6`) at default settings (threshold `0.5`) with the exact same official scorers as `0.4.0`:
+
+| model | WMB 7,809 (ROUGE-5) | WMB 545 (fine-grained) | WCXB Dev (1,497) | WCXB Test (511) | DAnIEL macro (1,689) |
+|---|---|---|---|---|---|
+| **mini 0.5.0** (`86db114`, CPU NumPy) | **0.8542** (Simple 0.8962 / Mid 0.8554 / Hard 0.8102) | **0.6577** (`text` 0.7828 / `code` 0.8256 / `formula` 0.7035 / `table` 0.3651 / `TEDS` 0.6115) | **0.8625** (P 0.8570 / R 0.9147) | **0.8903** (P 0.8909 / R 0.9294) | **0.8951** (`el` 0.9299 / `pl` 0.8799 / `ru` 0.8357 / `en` 0.8965 / `zh` 0.9335) |
+| **base 0.4.0** (`954f6d0`, GPU) | **0.8650** | 0.6544 | 0.8549 | 0.8736 | 0.8615 |
+| **mini 0.4.0** (`954f6d0`, CPU ONNX) | 0.8461 | 0.6322 | 0.8526 | 0.8680 | 0.8576 |
+
+CPU speed & memory (1 vCPU / 2 GiB Docker, AMD Ryzen 5 3600, `OMP/OPENBLAS/MKL=1`, WMB `test545`, `results/speed-wmb-1vcpu-050.md`): `htmlsift mini 0.5.0` **23.7 ms** median / **51.9 ms** mean / **78.7 ms** p90 (**42.1 pg/s**), **80 MB** RSS after load, **235 MB** worst-page peak (vs `0.4.1` ONNX: `18.9 ms` median, `193 MB` loaded, `437 MB` peak; `trafilatura 2.2.0`: `26.0 ms` median, `50 MB` loaded, `278 MB` peak).
+
+Pretraining pipeline yield (`0.5.0 mini`, 30,000 `CC-MAIN-2026-43` pages, 8,192-capped tokens, 5,000 WARC-clustered bootstrap replicates):
+- **NeMo Curator 1.4.0 (4-way, 6 vCPU Ray):** `173.1 s` vs `232.8 s` `trafilatura` (**1.35× faster**), `65.2%` EN heuristic survival, **+8.9%\*** EN retained tokens, **+11.9%\*** `dclm`, `+8.0%` `edu3`, `+4.8%` `dclm+edu3`; Non-EN **+8.1%\*** retained, **+5.5%\*** `medu3`, `+6.3%` `hq_plus`, `+15.9%` `mdclm`.
+- **`datatrove` FineWeb / FineWeb-2 (6 workers, vs `trafilatura`):** `33.95` vs `54.16 ms/doc` (**1.60× faster**), **+16.0%\*** EN `deduped` (**+10.0%\*** `dclm`, `+3.1%` `edu3`), **+15.0%\*** FineWeb-2 `fw2_final` (`+4.9%` `hq_plus`, `+1.5%` `medu3`, **+52.8%\*** `mdclm`).
+
 #### `0.4.0` (neutral-trained, zero-shot on all public boards)
 
 Release commit `954f6d0` on `koivualeksi/htmlsift-release`:

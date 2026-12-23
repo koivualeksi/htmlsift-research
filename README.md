@@ -5,14 +5,15 @@ training, cross-board evaluation, speed benchmarks, ONNX export, and the reprodu
 contextual web main-content extractor.
 
 htmlsift takes a raw HTML string and returns the main content (nav, ads, cookie banners, and
-footers stripped) by labelling rendered *lines*, not DOM elements. In `0.4.0`, both shipped
+footers stripped) by labelling rendered *lines*, not DOM elements. In `0.5.0`, both shipped
 models train on a benchmark-neutral multilingual web corpus so every public benchmark below is
 evaluated zero-shot:
 
-- **`mini`**: a rank-128 int8 memory-mapped embedding table + BiGRU head in ONNX (~43 MB download,
-  no PyTorch dependency), built for CPU use.
-- **`base`**: a 10-layer 311M multilingual encoder + 33 structural features + BiGRU head (~1.0 GB
-  fp32 checkpoint), built for GPU use.
+- **`mini`** (`0.5.0`): a 64k pruned BPE + rank-64 `int4-asym` memory-mapped embedding table +
+  DOM `StructNet` + fp16 Lockstep BiGRU head in pure NumPy (**4.71 MB** download, ~80 MB RSS after
+  load, no PyTorch or `onnxruntime` dependency), built for CPU use.
+- **`base`** (`0.4.0`, unchanged): a 10-layer 311M multilingual encoder + 33 structural features +
+  BiGRU head (~1.0 GB fp32 checkpoint), built for GPU use.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tiers-dark.svg">
@@ -25,32 +26,32 @@ where models are trained, benchmarked, exported, and checked. Jump to
 
 [wmb]: https://github.com/opendatalab/WebMainBench
 
-## Results (0.4.0)
+## Results (0.5.0)
 
-Both `0.4.0` models are trained without seeing [WebMainBench][wmb] (WMB), WCXB, or DAnIEL. Every
-public-board score below is zero-shot through the shipped `htmlsift` package at default settings
-(threshold `0.5`), measured on Linux with lxml 6 (libxml2 2.14, the parser the models were trained
-on). Read each table down a column, never across a row: each benchmark defines its own metric and
-annotation policy.
+Both `0.5.0 mini` (`86db114`) and `base` (`0.4.0`, unchanged at `954f6d0`) are trained without
+seeing [WebMainBench][wmb] (WMB), WCXB, or DAnIEL. Every public-board score below is zero-shot
+through the shipped `htmlsift` package at default settings (threshold `0.5`), measured on Linux
+with lxml 6 (libxml2 2.14, the parser the models were trained on). Read each table down a column,
+never across a row: each benchmark defines its own metric and annotation policy.
 
 ### Zero-shot benchmarks
 
-| benchmark | `htmlsift base` (GPU) | `htmlsift mini` (CPU) | `trafilatura` (board) | `trafilatura 2.4.0` | best CPU heuristic | best GPU LLM |
+| benchmark | `htmlsift base` (GPU) | `htmlsift mini` (0.5.0, CPU) | `trafilatura` (board) | `trafilatura 2.4.0` | best CPU heuristic | best GPU LLM |
 |---|---:|---:|---:|---:|---|---|
-| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8461** | 0.6402 | 0.7234 | `trafilatura 2.4.0` 0.7234 | `Dripper 0.6B` 0.8779 |
-| **WMB 545** (fine-grained) | **0.6544** | **0.6322** | 0.4013 | 0.4821 | `magic-html` 0.4996 | `MinerU-HTML 0.6B` 0.8256 |
-| **WCXB Dev** (word-F1, 1,497) | **0.8549** | **0.8526** | 0.791 | 0.8221 | `rs-trafilatura` 0.859 | `MinerU-HTML 0.6B` 0.827 |
-| **WCXB Test** (word-F1, 511) | **0.8736** | **0.8680** | 0.833 | 0.8643 | `rs-trafilatura` 0.893 | — |
-| **DAnIEL** (ROUGE-L, 5 langs) | **0.8615** | **0.8576** | 0.8255 | 0.8268 | `readability` 0.8904 | — |
+| **WMB 7,809** (ROUGE-5) | **0.8650** | **0.8542** | 0.6402 | 0.7234 | `trafilatura 2.4.0` 0.7234 | `Dripper 0.6B` 0.8779 |
+| **WMB 545** (fine-grained) | **0.6544** | **0.6577** | 0.4013 | 0.4821 | `magic-html` 0.4996 | `MinerU-HTML 0.6B` 0.8256 |
+| **WCXB Dev** (word-F1, 1,497) | **0.8549** | **0.8625** | 0.791 | 0.8221 | `rs-trafilatura` 0.859 | `MinerU-HTML 0.6B` 0.827 |
+| **WCXB Test** (word-F1, 511) | **0.8736** | **0.8903** | 0.833 | 0.8643 | `rs-trafilatura` 0.893 | — |
+| **DAnIEL** (ROUGE-L, 5 langs) | **0.8615** | **0.8951** | 0.8255 | 0.8268 | `readability` 0.8904 | — |
 
 `trafilatura` (board) shows each benchmark's published baseline (WMB paper / WCXB leaderboard / `2.2.0` on DAnIEL); `trafilatura 2.4.0` is freshly evaluated with default settings on Linux (`lxml 6.2.1`, same `HTML2TextWrapper` scorer as `htmlsift` on WMB 7,809 and `USE_LLM=true` on WMB 545).
 
 The strongest CPU heuristic changes on every board (`trafilatura 2.4.0`, `magic-html`, `rs-trafilatura`, `readability`)
-because each hard-codes one extraction policy. Zero-shot on CPU, `mini` beats `trafilatura 2.4.0` on
-every board, clears every CPU heuristic on WebMainBench by 12 to 22 points (sitting within 3.2
-points of the 0.6B GPU model Dripper, while `base` closes that gap to 1.3 points), and sits within
-0.6 points of `rs-trafilatura` on WCXB Dev (`base` within 0.4), both ahead of `MinerU-HTML 0.6B`
-and `ReaderLM-v2 1.5B`.
+because each hard-codes one extraction policy. Zero-shot on CPU, `0.5.0 mini` beats `trafilatura 2.4.0`
+on every board, clears every CPU heuristic on WebMainBench by 13 to 23 points (sitting within 2.4
+points of the 0.6B GPU model Dripper, while `base` closes that gap to 1.3 points), clears
+`rs-trafilatura` on WCXB Dev (`0.8625` vs `0.859`, and within 0.3 points on Test) while ahead of
+`MinerU-HTML 0.6B` and `ReaderLM-v2 1.5B`, and clears `readability` on DAnIEL (`0.8951` vs `0.8904`).
 
 <details>
 <summary><b>WebMainBench breakdown (full 7,809 and 545 fine-grained)</b></summary>
@@ -62,14 +63,14 @@ by page difficulty:
 |---|---|---:|---:|---:|---:|
 | `Dripper 0.6B` | GPU | 0.8779 | — | — | — |
 | **`htmlsift base`** | **GPU** | **0.8650** | — | — | — |
-| **`htmlsift mini`** | **CPU** | **0.8461** | **0.8903** | **0.8466** | **0.8009** |
+| **`htmlsift mini` (0.5.0)** | **CPU** | **0.8542** | **0.8962** | **0.8554** | **0.8102** |
 | `trafilatura 2.4.0` | CPU | 0.7234 | — | — | — |
 | `magic-html` | CPU | 0.7138 | — | — | 0.6434 |
 | `readability` | CPU | 0.6543 | — | — | — |
 | `trafilatura` (WMB paper) | CPU | 0.6402 | — | — | — |
 | `resiliparse` | CPU | 0.6290 | — | — | — |
 
-On Hard pages, `mini` is +15.8 points above `magic-html`.
+On Hard pages, `0.5.0 mini` is +16.7 points above `magic-html`.
 
 On the 545-page fine-grained benchmark (`output="markdown"`, `USE_LLM=true`, 545/545 pages), which
 scores text, code, math formulas, and tables separately:
@@ -77,8 +78,8 @@ scores text, code, math formulas, and tables separately:
 | extractor | hardware | Overall | `text_edit` | `code_edit` | `formula_edit` | `table_edit` | `table_TEDS` |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `MinerU-HTML 0.6B` | GPU | 0.8256 | — | — | — | — | — |
+| **`htmlsift mini` (0.5.0)** | **CPU** | **0.6577** | **0.7828** | **0.8256** | **0.7035** | **0.3651** | **0.6115** |
 | **`htmlsift base`** | **GPU** | **0.6544** | **0.7748** | **0.7941** | **0.6921** | **0.3849** | **0.6261** |
-| **`htmlsift mini`** | **CPU** | **0.6322** | **0.7666** | **0.8168** | **0.6861** | **0.3293** | **0.5619** |
 | `magic-html` | CPU | 0.4996 | — | — | — | — | — |
 | `trafilatura 2.4.0` (md) | CPU | 0.4821 | 0.8145 | 0.4134 | 0.6904 | 0.1804 | 0.3121 |
 | `trafilatura` (md, 2.0.0) | CPU | 0.4013 | — | — | — | — | — |
@@ -94,9 +95,9 @@ the public WCXB leaderboard baselines:
 
 | extractor | Dev F1 (1,497) | Test F1 (511) |
 |---|---:|---:|
+| **`htmlsift mini` (0.5.0)** | **0.8625** | **0.8903** |
 | `rs-trafilatura` | 0.859 | 0.893 |
 | **`htmlsift base`** | **0.8549** | **0.8736** |
-| **`htmlsift mini`** | **0.8526** | **0.8680** |
 | `MinerU-HTML 0.6B` (GPU) | 0.827 | — |
 | `trafilatura 2.4.0` | 0.8221 | 0.8643 |
 | `trafilatura` (leaderboard) | 0.791 | 0.833 |
@@ -108,16 +109,15 @@ Per-type F1 across the 7 WCXB page types:
 
 | model / split | Article | Documentation | Service | Forum | Listing | Product | Collection |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `base` Dev (1,497) | 0.934 | 0.937 | **0.861** | 0.767 | **0.725** | 0.633 | 0.666 |
+| `base` Dev (1,497) | 0.934 | 0.937 | 0.861 | 0.767 | **0.725** | 0.633 | 0.666 |
 | `base` Test (511) | 0.929 | 0.962 | 0.807 | 0.806 | 0.775 | 0.809 | 0.732 |
-| `mini` Dev (1,497) | 0.931 | 0.928 | **0.856** | 0.778 | **0.723** | 0.638 | 0.655 |
-| `mini` Test (511) | 0.928 | 0.939 | 0.817 | 0.820 | 0.750 | 0.823 | 0.662 |
+| `mini` (0.5.0) Dev (1,497) | **0.944** | 0.922 | **0.862** | **0.788** | 0.701 | **0.647** | **0.693** |
+| `mini` (0.5.0) Test (511) | **0.951** | 0.934 | 0.816 | **0.859** | **0.786** | 0.802 | **0.743** |
 
-Precision / recall: `0.8303 / 0.9342` (`base`) and `0.8290 / 0.9288` (`mini`) on Dev;
-`0.8466 / 0.9472` (`base`) and `0.8511 / 0.9325` (`mini`) on Test. On Dev, both `base` and `mini`
-lead `rs-trafilatura` on Service (`0.861` / `0.856` vs `0.844`) and Listing (`0.725` / `0.723` vs
-`0.707`). (Note: our local `bench/accuracy/heuristics.py` runs in `results/heuristics-wcxb*.md` use
-different pinned extractor versions than the public WCXB leaderboard.)
+Precision / recall: `0.8303 / 0.9342` (`base`) and `0.8570 / 0.9147` (`0.5.0 mini`) on Dev;
+`0.8466 / 0.9472` (`base`) and `0.8909 / 0.9294` (`0.5.0 mini`) on Test. (Note: our local
+`bench/accuracy/heuristics.py` runs in `results/heuristics-wcxb*.md` use different pinned
+extractor versions than the public WCXB leaderboard.)
 
 </details>
 
@@ -129,76 +129,90 @@ ROUGE-L F1 over the 5 languages; heuristics run under `bench/accuracy/heuristics
 
 | extractor | macro F1 | `el` (273) | `pl` (274) | `ru` (266) | `en` (475) | `zh` (401) |
 |---|---:|---:|---:|---:|---:|---:|
-| `readability` | 0.8904 | 0.9545 | 0.8401 | 0.8412 | 0.9217 | 0.8946 |
+| **`htmlsift mini` (0.5.0)** | **0.8951** | 0.9299 | **0.8799** | 0.8357 | 0.8965 | 0.9335 |
+| `readability` | 0.8904 | **0.9545** | 0.8401 | **0.8412** | **0.9217** | 0.8946 |
 | **`htmlsift base`** | **0.8615** | 0.8722 | 0.8106 | 0.7783 | 0.9083 | **0.9382** |
-| **`htmlsift mini`** | **0.8576** | 0.8995 | **0.8572** | 0.7456 | 0.8816 | 0.9042 |
 | `trafilatura 2.4.0` | 0.8268 | 0.8607 | 0.8065 | 0.7342 | 0.8864 | 0.8460 |
 | `trafilatura 2.2.0` | 0.8255 | 0.8812 | 0.8050 | 0.7275 | 0.8859 | 0.8277 |
 | `resiliparse` | 0.7094 | 0.7383 | 0.7162 | 0.5556 | 0.7898 | 0.7469 |
 
-Precision / recall: `0.8097 / 0.9697` (`base`) and `0.8226 / 0.9493` (`mini`). Both models clear
-`trafilatura` (+3.2 to +3.6 pts) and `resiliparse` (+14.8 to +15.2 pts) zero-shot across Latin,
-Greek, Cyrillic, and Chinese scripts, and both beat `readability` on Chinese (`mini` also leads on
-Polish). `readability` leads overall on DAnIEL's news-only `<p>`-extraction policy while trailing
-by 18 to 21 points on WMB and WCXB Dev (14 to 15 on WCXB Test).
+Precision / recall: `0.8838 / 0.9465` (`0.5.0 mini`) and `0.8097 / 0.9697` (`base`). `0.5.0 mini`
+clears `readability` overall (`0.8951` vs `0.8904`), `trafilatura 2.4.0` (+6.8 pts), and
+`resiliparse` (+18.6 pts) zero-shot across Latin, Greek, Cyrillic, and Chinese scripts.
 
 </details>
 
-### Pretraining pipeline yield (FineWeb / `datatrove`)
+### Pretraining pipeline yield (FineWeb & NeMo Curator)
 
-Benchmark F1 measures extraction in isolation. To test downstream pretraining yield, `htmlsift
-mini` (`output="text", dedup=True, drop_title=True`) was compared against `datatrove`'s
-`Trafilatura(favour_precision=True)` on **30,000 random eligible pages** from 20 fresh
-`CC-MAIN-2026-43` Common Crawl WARCs (1,500 pages/WARC) through the full FineWeb filter stack
-(`LanguageFilter(en)` -> `GopherRepetition` -> `GopherQuality` -> `C4` -> `FineWebQuality`),
-counted in GPT-2 tokens with 95% CIs from 5,000 WARC-clustered bootstrap replicates:
+Benchmark F1 measures extraction in isolation. Across **30,000 fresh pages** from 20
+`CC-MAIN-2026-43` Common Crawl WARCs (1,500 pages/WARC), `htmlsift mini` (`0.5.0`,
+`output="text", dedup=True, drop_title=True`) was tested in unmodified **NVIDIA NeMo Curator
+1.4.0** (4-way, 6 vCPU Ray) and **Hugging Face `datatrove`** (FineWeb & FineWeb-2, 6 workers)
+pipelines (`koivualeksi/htmlsift-pipelines`). All token counts below are **8,192-capped** per
+1,000 input pages; `*` marks 95% WARC-clustered bootstrap CIs (5,000 replicates) that exclude 0.
 
-| metric (per 1,000 pages) | `htmlsift mini` (0.4.0) | `trafilatura` | rel Δ [95% CI] |
+#### NVIDIA NeMo Curator 1.4.0 (4-way, English, 6 vCPU Ray)
+
+| metric (GPT-2 tokens / 1k pages) | `htmlsift mini` (0.5.0) | `trafilatura` | `resiliparse` | `justext` |
+|---|---:|---:|---:|---:|
+| Extraction wall time (30k pages) | **173.1 s** | 232.8 s (1.35× slower) | **29.2 s** (5.9× faster) | 81.7 s (2.1× faster) |
+| Kept docs | **188.9** | 182.1 (+3.7%\*) | 186.5 (+1.3%) | 178.3 (+5.9%\*) |
+| Retained tokens | 135,677 | 124,554 (+8.9%\*) | 137,323 (-1.2%) | **152,350** (-10.9%\*) |
+| **`dclm` tokens** | **56,284** | 50,293 (**+11.9%\***) | 48,304 (**+16.5%\***) | 54,665 (+3.0%) |
+| **`edu3` tokens** | 11,729 | 10,864 (+8.0%) | **12,067** (-2.8%) | 11,560 (+1.5%) |
+| **`dclm+edu3` tokens** | **9,278** | 8,853 (+4.8%) | 8,475 (+9.5%) | 8,700 (+6.6%) |
+
+`htmlsift mini` also had the highest English heuristic-filter survival (`65.2%` vs `51.4%`
+`trafilatura`, `55.5%` `resiliparse`), and on Curator's non-English split yielded **+8.1%\***
+more retained tokens and **+5.5%\*** more `medu3` tokens (`+6.3%` `hq_plus`, `+15.9%` `mdclm`) than
+`trafilatura`.
+
+#### Hugging Face `datatrove` (FineWeb & FineWeb-2, vs. `trafilatura`)
+
+Extraction averaged **33.95 ms/doc** for `htmlsift mini` (`0.5.0`) vs **54.16 ms/doc** for
+`Trafilatura(favour_precision=True)` (**1.60× faster**, 6 workers):
+
+| split & stage | `htmlsift` docs/1k | `traf.` docs/1k | Δ tokens (8k-capped, 95% CI) |
 |---|---:|---:|---|
-| Kept docs | 140.5 | 145.8 | -3.7% [-5.5%, -1.8%] |
-| Retained tokens (8,192-capped) | **141,117** | 115,725 | **+21.9%** [+18.6%, +25.5%] |
-| Retained tokens (uncapped) | **157,313** | 117,060 | **+34.4%** [+24.1%, +46.4%] |
-| DCLM-passing tokens (8,192-capped) | **47,116** | 42,951 | **+9.7%** [+3.5%, +16.7%] |
-| FineWeb-Edu ≥ 3 tokens (8,192-capped) | **11,937** | 10,530 | **+13.4%** [+2.2%, +24.3%] |
-| FineWeb-Edu ≥ 3 share of kept docs | **6.17%** | 6.13% | +0.7% [-6.9%, +8.7%] |
-| Median extractor latency (`datatrove`) | **34.2 ms/pg** | 47.8 ms/pg | **-28%** |
-
-Uncapped classifier-passing gains are larger (+20.3% DCLM, +54.6% FineWeb-Edu ≥ 3); capping at
-8,192 tokens/doc confirms the gain is broad across documents rather than driven by a few very long
-pages. After FineWeb's `datatrove` MinHash LSH dedup (5-gram, 14x8, `sha1-64`) over the kept docs,
-`mini` drops fewer near-duplicates than `trafilatura` (`25/4,214 = 0.59%` vs `89/4,375 = 2.03%`)
-and every token gain holds (**+21.8%** `[+18.5%, +25.3%]` retained, **+9.1%** `[+3.1%, +16.1%]`
-DCLM, **+13.4%** `[+2.2%, +24.3%]` FineWeb-Edu ≥ 3 capped; kept docs `-2.3%`).
+| **FineWeb EN** — `deduped` (pool) | 141.7 | 143.1 | **+16.0%** [+12.3%, +19.9%] |
+| **FineWeb EN** — `deduped` (1s timeout) | 141.6 | 143.0 | **+16.2%** [+12.4%, +20.1%] |
+| **FineWeb EN** — `dclm` | 39.1 | 40.0 | **+10.0%** [+5.4%, +15.2%] |
+| **FineWeb EN** — `edu3` | 8.7 | 9.1 | +3.1% [-6.7%, +13.6%] |
+| **FineWeb-2 Non-EN** — `fw2_final` (pool) | 228.1 | 230.9 | **+15.0%** [+13.4%, +16.7%] |
+| **FineWeb-2 Non-EN** — `hq_plus` | 20.3 | 22.8 | +4.9% [-4.4%, +15.6%] |
+| **FineWeb-2 Non-EN** — `medu3` | 14.5 | 15.0 | +1.5% [-2.4%, +5.5%] |
+| **FineWeb-2 Non-EN** — `mdclm` (sparse) | 3.0 | 2.8 | **+52.8%** [+26.3%, +90.3%] |
 
 ### On CPU
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cpu_speed_accuracy-dark.svg">
-  <img alt="htmlsift mini 0.4.0 vs heuristic extractors: zero-shot WMB 7,809 ROUGE-5 and ms/page on one CPU core" src="docs/assets/cpu_speed_accuracy.svg">
+  <img alt="htmlsift mini vs heuristic extractors: zero-shot WMB 7,809 ROUGE-5 and ms/page on one CPU core" src="docs/assets/cpu_speed_accuracy.svg">
 </picture>
 
-Timing is measured on one CPU thread in a pinned container (2 vCPU / 4 GB, Intel i7-6820HQ),
-extraction only, page by page in rotating order over WMB test545; accuracy below is zero-shot
-ROUGE-5 on full WMB 7,809. On time, `mini` sits at the heuristic tier (~33 ms/page median, faster
-than `trafilatura`'s 44.0 ms, level with `readability`'s 31.1 ms, and ~15x slower than
-`resiliparse`'s 2.2 ms). The ratios are one host's, and size-dependent (short pages favour `mini`;
-pages over 32k tokens favour `trafilatura`). The win is zero-shot accuracy at the heuristic speed
-tier, not raw speed (see [Scope & honesty](#scope--honesty)).
+Timing is measured on one CPU thread in a pinned 1 vCPU / 2 GiB Docker container (AMD Ryzen 5 3600,
+`OMP/OPENBLAS/MKL=1`, WMB `test545`), extraction only; accuracy below is zero-shot ROUGE-5 on full
+WMB 7,809 (`results/speed-wmb-1vcpu-050.md`). On time, `0.5.0 mini` sits at the heuristic tier
+(**23.7 ms** median / **42.1 pages/s**, faster than `trafilatura`'s `26.0 ms`, about level with
+`readability`'s `22.3 ms`, and ~18× slower than `resiliparse`'s `1.3 ms`). The win is zero-shot
+accuracy at the heuristic speed tier, not raw speed (see [Scope & honesty](#scope--honesty)).
 
 <details>
 <summary><b>Per-method CPU speed, memory, and WMB 7,809 F1</b></summary>
 
-| method | median ms | pages/s | WMB 7,809 ROUGE-5 | RAM after load |
+| method | median ms | pages/s | WMB 7,809 ROUGE-5 | RAM after load (worst page) |
 |---|---:|---:|---:|---|
-| **`htmlsift mini` (0.4.0)** | **~33** | **~30** | **0.8461** | ~200 MB (~275 MB steady) |
-| `trafilatura` (2.2 / board) | 44.0 | 22.7 | 0.6402 | 48 MB |
-| `readability` | 31.1 | 32.2 | 0.6543 | 34 MB |
-| `resiliparse` | 2.2 | 453.6 | 0.6290 | 26 MB |
+| **`htmlsift mini` (0.5.0, NumPy)** | **23.7** | **42.1** | **0.8542** | **80 MB (235 MB)** |
+| `htmlsift mini` (0.4.1, ONNX) | 18.9 | 52.8 | 0.8461 | 193 MB (437 MB) |
+| `trafilatura` (2.2.0 / board) | 26.0 | 38.4 | 0.6402 | 50 MB (278 MB) |
+| `readability` (0.9) | 22.3 | 44.8 | 0.6543 | 34 MB (134 MB) |
+| `resiliparse` (1.0.9) | 1.3 | 742.4 | 0.6290 | 27 MB (88 MB) |
 
-In `0.4.0`, `mini`'s int8 embedding table ships as memory-mapped `.npy` arrays (~35 MB shared
-across worker processes on Linux) with split stateful forward/backward ONNX head graphs, cutting
-resident RAM after load to ~200 MB (~275 MB steady between pages). In a 1 vCPU / 2 GB container
-the timing ratios stay the same (`results/speed-wmb-1vcpu.md`).
+In `0.5.0`, `mini` replaces the 262k-vocab `r128 int8` ONNX runtime with a 64k pruned BPE
+tokenizer, `r64 int4-asym` memory-mapped `.npy` table (~2.1 MB shared across worker processes on
+Linux), and pure-NumPy fp16 `StructNet` + Lockstep BiGRU head — cutting download size 9×
+(`42.6 -> 4.71 MB`) and RSS 1.9–2.4× (`193 -> 80 MB` loaded, `437 -> 235 MB` worst page) while
+dropping `onnxruntime` altogether (`results/speed-wmb-1vcpu-050.md`).
 
 </details>
 
