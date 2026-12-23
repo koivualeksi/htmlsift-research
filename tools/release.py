@@ -41,16 +41,17 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import torch
 from dotenv import load_dotenv
+from htmlsift.core.features import feature_dim
 from huggingface_hub import hf_hub_download, upload_folder
 from transformers import AutoConfig
 
-from htmlsift.core.features import feature_dim
 from core.loader import resolve_ckpt
 from core.model import build_encoder, build_head
-from export.build import build_mini
-from export.gate import parity
+from export.build import build_mini, build_struct, build_struct_numpy
+from export.gate import parity, parity_struct, parity_struct_numpy
 from export.infer import CHUNK
 
 RELEASE_REPO = "koivualeksi/htmlsift-release"
@@ -58,6 +59,7 @@ RELEASE_REPO = "koivualeksi/htmlsift-release"
 MINI_BOARD, MINI_ARM, MINI_SEED = (
     "neutral", "311m-table+neutral_distill1-ew0.5-bigru-fABC-pw1-nb1-pf4-ema0.999-r128", 0)
 BASE_BOARD, BASE_ARM, BASE_SEED = "neutral_v2", "311m-10-fABC", 0
+DEFAULT_BACKBONE = "ibm-granite/granite-embedding-311m-multilingual-r2"
 WINDOW = 8192                                       # training window (arms.WINDOW); manifest schema
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,11 +68,19 @@ def _write_json(path, obj):
     path.write_text(json.dumps(obj, indent=2), encoding="utf-8")
 
 
-def _write_tokenizer(model, out):
+def _write_tokenizer(model, out, tokenizer_dir=None):
     """tokenizer.json plus a byte-reproducible tokenizer.json.gz (mtime 0, no name in the
-    header), so rebuilding an unchanged bundle uploads nothing new."""
+    header), so rebuilding an unchanged bundle uploads nothing new. When tokenizer_dir is
+    given, reads the pre-built (e.g. pruned) tokenizer.json(.gz) from that directory."""
     plain = out / "tokenizer.json"
-    shutil.copyfile(hf_hub_download(model, "tokenizer.json"), plain)
+    if tokenizer_dir is not None:
+        tdir = Path(tokenizer_dir)
+        gz_src = tdir / "tokenizer.json.gz"
+        plain_src = tdir / "tokenizer.json"
+        raw = gzip.decompress(gz_src.read_bytes()) if gz_src.exists() else plain_src.read_bytes()
+        plain.write_bytes(raw)
+    else:
+        shutil.copyfile(hf_hub_download(model, "tokenizer.json"), plain)
     with open(out / "tokenizer.json.gz", "wb") as f, \
             gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=f, mtime=0) as gz:
         gz.write(plain.read_bytes())
@@ -78,60 +88,123 @@ def _write_tokenizer(model, out):
 
 def _provenance(keeper_ref):
     """{keeper, research_commit} stamped into the manifest -- the promotion record. Never
-    fails a build: an unknown commit (e.g. not a git checkout) is recorded as None."""
+    fails a build: an unknown commit (e.g. not a git checkout) is recorded as None.
+    Absolute local paths are reduced to basename so host paths never leak into a bundle."""
     try:
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         sha = None
-    return {"keeper": keeper_ref, "research_commit": sha}
+    ref = Path(keeper_ref).name if Path(keeper_ref).is_absolute() else str(keeper_ref)
+    return {"keeper": ref, "research_commit": sha}
 
 
-def _push_bundle(local_dir, mode):
+def _push_bundle(local_dir, mode, label=None):
     """Replace <mode>/ in the release repo with the bundle dir (one commit). upload_folder
     sends every file under local_dir, so local_dir must hold exactly the bundle -- cmd_* wipe
     and rebuild it first. delete_patterns drops the remote files the bundle no longer has
     (a format change renames files), so the commit holds exactly this bundle; earlier
     bundles stay at the commits their package versions pin."""
-    arm = f"{MINI_ARM} s{MINI_SEED}" if mode == "mini" else f"{BASE_ARM} s{BASE_SEED}"
+    if label is None:
+        label = f"{MINI_ARM} s{MINI_SEED}" if mode == "mini" else f"{BASE_ARM} s{BASE_SEED}"
     upload_folder(folder_path=str(local_dir), path_in_repo=mode, repo_id=RELEASE_REPO,
-                  repo_type="model", commit_message=f"{mode} bundle: {arm}",
+                  repo_type="model", commit_message=f"{mode} bundle: {label}",
                   delete_patterns="*")
     print(f"pushed {mode}/ bundle", flush=True)
 
 
-def cmd_mini(push):
-    keeper_ref = f"{MINI_BOARD}/ckpt/{MINI_ARM}_s{MINI_SEED}.pt"
+def _zscore_dict(z):
+    mean, std = (z["mean"], z["std"]) if isinstance(z, dict) else (z[1], z[2])
+    return {"mean": [float(x) for x in mean], "std": [float(x) for x in std]}
+
+
+def cmd_mini(push, ckpt=None, tokenizer_dir=None, onnx_struct=False):
+    keeper_ref = ckpt or f"{MINI_BOARD}/ckpt/{MINI_ARM}_s{MINI_SEED}.pt"
     ck = resolve_ckpt(keeper_ref, torch.device("cpu"))
-    assert ck.get("kind") == "table" and not ck.get("int8") and ck.get("feats") == "ABC"
+    is_struct = ck.get("variant") == "TS" or ck.get("arch") == "struct"
 
     out = ROOT / "data" / "bundles" / "mini"          # data/ gitignored
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
 
-    table_p, head_p, emb, head, d_in = build_mini(ck, out)   # writes the table + split head pair
-    sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB" for p in sorted(out.iterdir()))
-    print(f"built {sizes} (d_in {d_in})", flush=True)
+    if is_struct:
+        old_ids = None
+        if tokenizer_dir is not None:
+            oids_p = Path(tokenizer_dir) / "old_ids.npy"
+            if oids_p.exists():
+                old_ids = np.load(oids_p)
 
-    for chunk in (CHUNK, 16):                         # refuse to ship on drift, across chunk edges too
-        flips, n, _ = parity(table_p, head_p, emb, head, d_in, chunk=chunk)
-        if flips:
-            raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
-                             "built graph drifts from torch")
-        print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk}", flush=True)
+        if onnx_struct:
+            table_p, struct_p, head_p, emb, head = build_struct(ck, out)
+            sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB"
+                               for p in sorted(out.iterdir()))
+            print(f"built {sizes} (struct onnx r{emb.hidden_size})", flush=True)
+            for chunk in (CHUNK, 16):
+                flips, n, dp = parity_struct(table_p, struct_p, head_p, emb, head, chunk=chunk)
+                if flips:
+                    raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
+                                     "built graph drifts from torch")
+                print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk} (max |dp| {dp:.1e})",
+                      flush=True)
+        else:
+            table_p, head_npz_p, emb, head = build_struct_numpy(ck, out, old_ids=old_ids)
+            sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.2f} MB"
+                               for p in sorted(out.iterdir()))
+            print(f"built {sizes} (struct numpy fp16 r{emb.hidden_size} V={emb.tok.weight.shape[0]:,})",
+                  flush=True)
+            for chunk in (CHUNK, 16):
+                flips, n, dp = parity_struct_numpy(table_p, head_npz_p, emb, head, chunk=chunk)
+                if flips:
+                    raise SystemExit(f"NumPy parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
+                                     "built bundle drifts from torch")
+                print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk} (max |dp| {dp:.1e})",
+                      flush=True)
 
-    _write_tokenizer(ck["model"], out)
-    _idx, mean, std = ck["zscore"]                    # keeper stores (idx, mean, std)
-    _write_json(out / "manifest.json", {
-        "mode": "mini",
-        "feats": ck["feats"],                         # "ABC"
-        "window": WINDOW,                             # unused by mini (no windowing); schema
-        "cap": 0,
-        "zscore": {"mean": [float(x) for x in mean], "std": [float(x) for x in std]},
-        "source": _provenance(keeper_ref),
-    })
+        _write_tokenizer(ck.get("model", DEFAULT_BACKBONE), out, tokenizer_dir=tokenizer_dir)
+        _write_json(out / "manifest.json", {
+            "mode": "mini",
+            "arch": "struct",
+            "feats": ck.get("feats", "ABC"),
+            "strip_md": True,
+            "window": WINDOW,
+            "cap": 0,
+            "rank": int(ck.get("rank", emb.hidden_size)),
+            "quant": ck.get("quant", "int4_asym"),
+            "vocab_size": int(emb.tok.weight.shape[0]),
+            "zscore": _zscore_dict(ck["zscore"]),
+            "source": _provenance(keeper_ref),
+        })
+    else:
+        assert ck.get("kind") == "table" and not ck.get("int8") and ck.get("feats") == "ABC"
+        table_p, head_p, emb, head, d_in = build_mini(ck, out)   # writes the table + split head pair
+        sizes = " | ".join(f"{p.name} {p.stat().st_size / 1e6:.1f} MB"
+                           for p in sorted(out.iterdir()))
+        print(f"built {sizes} (d_in {d_in})", flush=True)
+
+        for chunk in (CHUNK, 16):                     # refuse to ship on drift, across chunk edges too
+            flips, n, _ = parity(table_p, head_p, emb, head, d_in, chunk=chunk)
+            if flips:
+                raise SystemExit(f"ONNX parity gate FAILED: {flips}/{n} flips at chunk {chunk} -- "
+                                 "built graph drifts from torch")
+            print(f"gate OK: 0/{n} flips over random inputs, chunk {chunk}", flush=True)
+
+        _write_tokenizer(ck["model"], out)
+        _write_json(out / "manifest.json", {
+            "mode": "mini",
+            "feats": ck["feats"],                     # "ABC"
+            "window": WINDOW,                         # unused by mini (no windowing); schema
+            "cap": 0,
+            "zscore": _zscore_dict(ck["zscore"]),
+            "source": _provenance(keeper_ref),
+        })
     _report(out)
     if push:
-        _push_bundle(out, "mini")
+        if is_struct:
+            rank = int(ck.get("rank", emb.hidden_size))
+            quant = ck.get("quant", "int4_asym")
+            label = f"struct r{rank} {quant} ({Path(keeper_ref).name})"
+        else:
+            label = Path(keeper_ref).name if ckpt else None
+        _push_bundle(out, "mini", label=label)
 
 
 def cmd_base(push):
@@ -193,10 +266,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("artifact", choices=["mini", "base"])
     ap.add_argument("--push", action="store_true", help=f"upload the bundle to {RELEASE_REPO}")
+    ap.add_argument("--ckpt", default=None,
+                    help="override keeper ref (local path or models-repo relative)")
+    ap.add_argument("--tokenizer-dir", default=None,
+                    help="directory holding pruned tokenizer.json(.gz) and old_ids.npy")
+    ap.add_argument("--onnx", action="store_true",
+                    help="build legacy ONNX struct bundle instead of pure-NumPy fp16")
     args = ap.parse_args()
     if args.push:
         load_dotenv(ROOT / ".env")
-    (cmd_mini if args.artifact == "mini" else cmd_base)(args.push)
+    if args.artifact == "mini":
+        cmd_mini(args.push, ckpt=args.ckpt, tokenizer_dir=args.tokenizer_dir,
+                 onnx_struct=args.onnx)
+    else:
+        cmd_base(args.push)
 
 
 if __name__ == "__main__":

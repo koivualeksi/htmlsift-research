@@ -21,7 +21,16 @@ import torch
 from transformers import AutoTokenizer
 
 from core.model import infer_table_page
-from export.infer import CHUNK, load_mini
+from core.struct_head import (
+    N_ABC,
+    STRUCT_CLS_BUCKETS,
+    STRUCT_CLS_WORDS,
+    STRUCT_N_TAGS,
+    STRUCT_NUM_DIM,
+    STRUCT_PATH,
+    infer_struct_page,
+)
+from export.infer import CHUNK, load_mini, load_struct, load_struct_numpy
 
 
 def _compare(infer_fn, emb, head, pages):
@@ -69,6 +78,82 @@ def parity(table_p, head_p, emb, head, d_in, trials=20, seed=0, chunk=CHUNK):
 def parity_pages(table_p, head_p, emb, head, pages, chunk=CHUNK):
     """parity() over real prepared pages (ids, members, feats); returns (flips, n, max_dp)."""
     return _compare(load_mini(table_p, head_p, chunk=chunk), emb, head, pages)
+
+
+def _compare_struct(infer_fn, emb, head, pages):
+    """(flips at 0.5, blocks, max |dp|) of the StructNet + BiGRU ONNX forward against torch."""
+    dev = torch.device("cpu")
+    flips = n = 0
+    max_dp = 0.0
+    for page in pages:
+        pt = infer_struct_page(emb, head, page, dev)
+        pf = infer_fn(page)
+        flips += int(((pt >= 0.5) != (pf >= 0.5)).sum())
+        n += len(pt)
+        max_dp = max(max_dp, float(np.abs(pt - pf).max(initial=0.0)))
+    return flips, n, max_dp
+
+
+def _random_struct_page(rng, V, T, nb):
+    ids = rng.integers(0, V, T).astype(np.int64)
+    members = [[] for _ in range(nb)]
+    for t in range(T):
+        members[int(rng.integers(nb))].append(t)
+    tags = rng.integers(0, STRUCT_N_TAGS, (nb, STRUCT_PATH)).astype(np.int64)
+    cls = rng.integers(0, STRUCT_CLS_BUCKETS, (nb, STRUCT_PATH, STRUCT_CLS_WORDS)).astype(np.int64)
+    abc = rng.standard_normal((nb, N_ABC)).astype(np.float32)
+    num = rng.standard_normal((nb, STRUCT_NUM_DIM)).astype(np.float32)
+    return {
+        "ids": ids,
+        "members": members,
+        "struct": {"tags": tags, "cls": cls, "abc": abc, "num": num},
+    }
+
+
+def _random_struct_pages(V, trials, seed):
+    """1-block edge case, `trials` small pages (1-40 blocks), and one page of 2*CHUNK+1
+    blocks so split-head chunk edges are exercised at CHUNK too."""
+    rng = np.random.default_rng(seed)
+    yield _random_struct_page(rng, V, 10, 1)
+    for _ in range(trials):
+        yield _random_struct_page(rng, V, int(rng.integers(20, 500)), int(rng.integers(1, 40)))
+    yield _random_struct_page(rng, V, 3 * CHUNK, 2 * CHUNK + 1)
+
+
+def parity_struct(table_p, struct_p, head_p, emb, head, trials=20, seed=0, chunk=CHUNK):
+    """Compare the built StructNet + split BiGRU graphs (via load_struct) against the
+    torch reference (emb, head) over random pages + 2*CHUNK+1; return (flips, n, max_dp)."""
+    V = emb.tok.weight.shape[0]
+    return _compare_struct(
+        load_struct(table_p, struct_p, head_p, chunk=chunk),
+        emb, head, _random_struct_pages(V, trials, seed),
+    )
+
+
+def parity_struct_pages(table_p, struct_p, head_p, emb, head, pages, chunk=CHUNK):
+    """parity_struct() over real prepared pages; returns (flips, n, max_dp)."""
+    return _compare_struct(
+        load_struct(table_p, struct_p, head_p, chunk=chunk),
+        emb, head, pages,
+    )
+
+
+def parity_struct_numpy(table_p, head_npz_p, emb, head, trials=20, seed=0, chunk=CHUNK):
+    """Compare the pure-NumPy fp16 StructNet + BiGRU bundle against the torch reference
+    (emb, head) over random pages + 2*CHUNK+1; return (flips, n, max_dp)."""
+    V = emb.tok.weight.shape[0]
+    return _compare_struct(
+        load_struct_numpy(table_p, head_npz_p, chunk=chunk),
+        emb, head, _random_struct_pages(V, trials, seed),
+    )
+
+
+def parity_struct_numpy_pages(table_p, head_npz_p, emb, head, pages, chunk=CHUNK):
+    """parity_struct_numpy() over real prepared pages; returns (flips, n, max_dp)."""
+    return _compare_struct(
+        load_struct_numpy(table_p, head_npz_p, chunk=chunk),
+        emb, head, pages,
+    )
 
 
 def main(argv=None):

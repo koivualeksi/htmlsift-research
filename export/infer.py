@@ -19,8 +19,8 @@ CHUNK = 2048                                        # blocks per head call; the 
 
 
 def pool(emb, members):
-    """Token embeddings emb [T, H] -> per-block mean vectors [n, H]. A token-less block
-    pools to zeros -- the numpy echo of core.model.pool (sum of nothing / 1)."""
+    """Token embeddings emb [T, H] -> per-block mean-pooled vectors [n, H]. A token-less
+    block pools to zeros -- the numpy echo of core.model.pool (sum of nothing / 1)."""
     pooled = np.zeros((len(members), emb.shape[1]), dtype=np.float32)
     for i, mem in enumerate(members):
         if mem:
@@ -41,6 +41,24 @@ def _npy_table(q_path, scale_path):
     return run
 
 
+def _npy_table_q4(q4_path, scale_path, min_path):
+    """Memory-mapped packed unsigned int4-asym (uint8 [V, r/2], fp16 scale [V, 1],
+    fp16 min [V, 1]) -> ids -> emb [len(ids), r] float32."""
+    q4 = np.load(q4_path, mmap_mode="r")
+    scale = np.load(scale_path, mmap_mode="r")
+    vmin = np.load(min_path, mmap_mode="r")
+
+    def run(ids):
+        p = q4.take(ids, 0)
+        emb = np.empty((len(ids), p.shape[1] * 2), dtype=np.float32)
+        emb[:, 0::2] = p & 0x0F
+        emb[:, 1::2] = p >> 4
+        emb *= scale.take(ids, 0).astype(np.float32)
+        emb += vmin.take(ids, 0).astype(np.float32)
+        return emb
+    return run
+
+
 def _split_head(fwd, bwd, chunk):
     """The two stateful head graphs -> x [n, d_in] -> logits [n]. logits = W_f h_f + W_b h_b
     + b: fwd sweeps chunks left to right writing its term, bwd sweeps right to left adding
@@ -57,6 +75,39 @@ def _split_head(fwd, bwd, chunk):
                 logits[s:s + chunk] += part[0]
         return logits
     return run
+
+
+def load_struct(table_paths, struct_path, head_paths, threads=None, chunk=CHUNK):
+    """Load a 0.5.0+ StructNet + split BiGRU bundle (int4-asym mmap table + struct +
+    split head ONNX graphs) -> infer_fn(page). Torch-free mirror of
+    htmlsift.core.onnx_infer.load_struct."""
+    opts = ort.SessionOptions()
+    if threads:
+        opts.intra_op_num_threads, opts.inter_op_num_threads = threads, 1
+    table_fn = _npy_table_q4(*table_paths)
+    struct_sess = ort.InferenceSession(str(struct_path), opts, providers=["CPUExecutionProvider"])
+    fwd = ort.InferenceSession(str(head_paths[0]), opts, providers=["CPUExecutionProvider"])
+    bwd = ort.InferenceSession(str(head_paths[1]), opts, providers=["CPUExecutionProvider"])
+    head_fn = _split_head(fwd, bwd, chunk)
+
+    def infer_fn(page):
+        st = page["struct"]
+        emb = table_fn(page["ids"].astype(np.int64))
+        tvec = pool(emb, page["members"])
+        svec = struct_sess.run(
+            ["svec"],
+            {"tags": st["tags"], "cls": st["cls"], "abc": st["abc"], "num": st["num"]},
+        )[0]
+        logits = head_fn(np.concatenate([tvec, svec], axis=-1))
+        return (1.0 / (1.0 + np.exp(-logits))).astype(np.float32)
+    return infer_fn
+
+
+def load_struct_numpy(table_paths, head_npz_path, chunk=CHUNK):
+    """Load a 0.5.0+ pure-NumPy StructNet + BiGRU bundle (int4-asym mmap table +
+    fp16 .npz head) -> infer_fn(page). Mirrors htmlsift.core.numpy_infer.load_struct_numpy."""
+    from htmlsift.core.numpy_infer import load_struct_numpy as _pkg_load
+    return _pkg_load(table_paths, head_npz_path, chunk=chunk)
 
 
 def load_mini(table_path, head_path, threads=None, chunk=CHUNK):
@@ -88,7 +139,7 @@ def load_mini(table_path, head_path, threads=None, chunk=CHUNK):
 
     def infer_fn(page):
         emb = table_fn(page["ids"].astype(np.int64))                           # [T, H]
-        x = pool(emb, page["members"])                                         # [n, H]
+        x = pool(emb, page["members"])                                          # [n, H]
         if page.get("feats") is not None:
             x = np.concatenate([x, page["feats"].astype(np.float32)], 1)       # [n, H+K]
         logits = head_fn(x)                                                    # [n]
