@@ -17,7 +17,7 @@ storage/compute, faithful because a real int8 op is exact given its quantised
 inputs -- so these produce admissible F1/size fields, never a speedup on their
 own. Speed is measured separately and is host-scoped (root CLAUDE.md section 7).
 
-Compose with band: quantize FIRST, then htmlsift.core.band.enable().
+Compose with band: quantize FIRST, then core.band.enable().
 
 The low-rank table (table arm) is a further size lever on the same storage path: a
 C-weighted factor of the head's input block, folded into an r-wide int8 table.

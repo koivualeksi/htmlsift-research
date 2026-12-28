@@ -2,9 +2,10 @@
 
 During `0.5.0` development we evaluated adding a 1-round bottlenecked leave-one-out
 (LOO) DOM tree-pooling stage (`Blite`) on top of `StructNet + BiGRU` (`TS`). We
-shipped `StructNet + BiGRU` without tree pooling in `0.5.0` to keep the inference
-runtime minimal (3 ONNX graphs reusing `0.4.0`'s split BiGRU head). This note
-records how `Blite` worked and its exact ablation numbers in case we revisit it.
+shipped `StructNet + BiGRU` without tree pooling in `0.5.0` (subsequently exported as a
+pure-NumPy fp16 head + `r64 int4-asym` table + 64k pruned BPE tokenizer, dropping
+`onnxruntime` altogether). This note records how `Blite` worked and its exact ablation
+numbers in case we revisit it.
 
 ## How `Blite` works
 
@@ -76,7 +77,7 @@ This passed the ONNX parity gate with `0/4,555` flips at `CHUNK=2048` and `16`
 ## Decision
 
 `TS` (`StructNet + BiGRU`) captured the statistically significant gain across every
-public board while keeping the runtime a 1-graph addition (`mini-struct.onnx`) on
-top of `0.4.0`'s split BiGRU head. Tree pooling only reached statistical significance
+public board while keeping the runtime minimal (and directly exportable to the shipped
+pure-NumPy fp16 runtime). Tree pooling only reached statistical significance
 on DAnIEL (`+1.32*`) and borderline on Neutral (`+1.02`), so we deferred it until a
 later release if repeated-template / multilingual news accuracy becomes a priority.

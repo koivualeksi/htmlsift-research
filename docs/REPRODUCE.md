@@ -125,6 +125,15 @@ the model repo as `<board>/ckpt/<arm>_s<seed>.pt`, only when promoted by hand:
 
 Shipping it in the package is then an edit of the keeper constants in `tools/release.py`.
 
+The `0.5.0` `mini` release (`htmlsift==0.5.0`, release commit `86db114` on
+`koivualeksi/htmlsift-release`) ships a 64k pruned BPE tokenizer (`export/prune_bpe.py`), `r64
+int4-asym` mmap table, and pure-NumPy fp16 `StructNet` + Lockstep BiGRU head via
+`python tools/release.py mini --ckpt <path> --tokenizer-dir <dir>` (gated by
+`export/gate.py:parity_struct_numpy`, `0` flips, no `onnxruntime`). Its PyPI fingerprint
+(`416b3189a07affd4`) differs from `0.4.1`'s `de3d2754e2c3ec53` solely because
+`tools/fingerprint.py` tokenizes with `resolve_bundle("mini")["tokenizer"]` (64k pruned vocab vs
+262k).
+
 The `0.4.0` release models (`htmlsift==0.4.0` and `0.4.1`, release commit `954f6d0` on
 `koivualeksi/htmlsift-release`) train on the private `neutral` board (`experiments/neutral-base.yaml`
 for `base`, single-teacher distillation via `tools/distill_label.py` +

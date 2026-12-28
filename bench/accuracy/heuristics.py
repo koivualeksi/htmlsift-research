@@ -93,11 +93,9 @@ def main():
     ap.add_argument("--board", required=True, choices=["wcxb", "wcxb-article", "daniel"])
     ap.add_argument("--fold", default="test", choices=["test", "val"])
     ap.add_argument("--bundle", type=Path, action="append", required=True,
-                    help="bundle directory (mini or base); repeat for one row each")
+                    help="mini bundle directory; repeat for one row each")
     ap.add_argument("--extractors", default=",".join(ex.EXTRACTORS))
     ap.add_argument("--limit", type=int, default=None, help="cap pages (smoke)")
-    ap.add_argument("--threads", type=int, default=None)
-    ap.add_argument("--device", default=None, help="torch device for base bundles")
     args = ap.parse_args()
     if args.board == "daniel" and args.fold != "test":
         raise SystemExit("DAnIEL is eval-only: fold must be test")
@@ -119,8 +117,7 @@ def main():
     for bundle in args.bundle:
         manifest = _manifest(bundle)
         mode = manifest.get("mode", "mini")
-        kw = {"device": args.device} if mode == "base" else {}
-        extractor = Extractor(mode=mode, bundle_dir=bundle, threads=args.threads, **kw)
+        extractor = Extractor(mode=mode, bundle_dir=bundle)
         out = {t: (extractor.extract(pages[t]["html"], output="text"), "text") for t in scorable}
         empty = sum(not text for text, _ in out.values())
         rows.append((f"htmlsift {_keeper(manifest)}", *scores(out), {"empty": empty, "raised": 0}))

@@ -28,11 +28,11 @@ function.
 | `vendors/<board>/README.md` | provenance: repo, path, commit, licence, and the sha256 of every acquired file. |
 | `vendors/neutral/` | multilingual block-labeled board across six page types (`neutral`), plus optional train-only teacher distillation (`neutral-distill`, `distill/` on HF); private source (third-party page HTML is never vendored or redistributed); its `README.md` records the pin. |
 | `vendors/shared/` | board-agnostic data-prep and sweep config used by more than one board and never run at inference (labeling primitives, the arm matrix). |
-| `core/` | board-agnostic model primitives only: encoder, heads, pooling, quant, the keeper loader, and the training-only page helpers (`training.py`). Render, prep, features and band come from the `htmlsift` package. Nothing names a benchmark; nothing trains. |
+| `core/` | board-agnostic model primitives only: encoder, heads, pooling, quant, band attention (`band.py`), the keeper loader, and the training-only page helpers (`training.py`). Render, prep, and features come from the `htmlsift` package. Nothing names a benchmark; nothing trains. |
 | `trainers/` | board-agnostic training: `train.py` (the one entry point: spec or `run.yaml` in, run folders out), `spec.py` (spec loading and expansion), `runs.py` (the run store on HF), `loop.py` (the two epoch loops), and `recipes/` (what one run does: `finetune`, `table`). Runs training, never inference. The finished ablation trainers (frozen screen, features-only, XGBoost head) live at tag `ablations-v1`. |
 | `experiments/` | committed sweep specs, one YAML per experiment, named by its file; each lists only what differs from its recipe's shipped config. A launcher, not the record: each run records its own resolved config. |
 | `bench/` | offline harnesses that consume the library layer and produce writeup numbers. `accuracy/` is cross-board F1 through the `Benchmark` seam; `speed/` is the WMB speed spine (CPU compare, GPU throughput, per-stage latency). |
-| `export/` | the shipped `mini` artifact's lifecycle: graph build, the torch-free onnxruntime forward, and the parity gate that reproduces the torch mini bit-for-bit. |
+| `export/` | the shipped `mini` artifact's lifecycle: pure-NumPy fp16 + `r64 int4-asym` + 64k BPE export (plus legacy ONNX), and the parity gate that reproduces the torch mini bit-for-bit. |
 | `tools/` | laptop-side results transport: run folders down into `results/*.md`, a kept run's checkpoint into the model repo (`promote.py`), pod logs back from the results dataset. Run by hand, never at inference. |
 | `deploy/` | how the pinned stack is materialised to run: `deploy/pod/` (metered provisioning; pods mount no volume and build each board from its published source), `deploy/colab/` (headless Colab runner staging snapshots through HF), and `deploy/docker/` (local images). Never imported by the reproduction pipeline. |
 | `results/` | rendered result tables the writeup and README cite. Committed; raw artifacts are not. |
@@ -55,7 +55,7 @@ until its invariant passes on this repo's own run.
 | eval | ROUGE vendored, never reimplemented; predictions are the package's own pruned html (`htmlsift.core.prune`, imported) through WMB's html2text; oracle ceiling asserted (test 0.9914 / val 0.9772). |
 | model | encoder dtype resolves to fp32; every run prints its resolved parameter dtype. |
 | bench | speed comparisons run only over pages both sides measured; the harness refuses otherwise. |
-| export (mini) | ONNX parity reproduces the torch mini bit-for-bit through the shipped forward: 0 flips at the 0.5 threshold. |
+| export (mini) | NumPy (and legacy ONNX) parity reproduces the torch mini bit-for-bit through the shipped forward: 0 flips at the 0.5 threshold. |
 
 Drift anywhere in the html2text config, the mean-pooling, the window boundaries, the
 0.5 threshold, or the DOM serializer silently decouples the writeup from the artifact.
@@ -63,7 +63,7 @@ Drift anywhere in the html2text config, the mean-pooling, the window boundaries,
 ## Where changes go
 
 The `htmlsift` package is the single source of the inference path: render, features,
-prep_page, band and the forwards. This repo imports it at a pinned version and keeps no
+prep_page, and the `mini` forward (`base` and `band.py` live in this repo). This repo imports it at a pinned version and keeps no
 copy. Before a package change that touches its `core/` is merged, and before every
 package release, run `tools/fingerprint.py` against it (install the branch from GitHub).
 

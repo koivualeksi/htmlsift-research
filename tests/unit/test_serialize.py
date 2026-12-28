@@ -31,8 +31,8 @@ class CharTok:
 
 def package_html(html, labels):
     ex = Extractor()
-    ex._model = SimpleNamespace(tok=CharTok(), window=8192, cap=0,
-                                features=lambda lines, src: None,
+    ex._model = SimpleNamespace(tok=CharTok(), window=8192, cap=0, strip_md=False,
+                                struct_features=lambda lines, src: None,
                                 infer_fn=lambda page: np.asarray(labels, dtype=np.float32))
     return ex.extract(html, output="html")
 

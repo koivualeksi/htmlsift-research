@@ -16,8 +16,8 @@ class PackageExtractor:
 
     name = "htmlsift"
 
-    def __init__(self, bundle, threads=None):
-        self.ex = Extractor(bundle_dir=bundle, threads=threads)
+    def __init__(self, bundle=None):
+        self.ex = Extractor(bundle_dir=bundle)
 
     def extract(self, html):
         t0 = time.perf_counter()

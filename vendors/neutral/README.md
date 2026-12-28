@@ -6,9 +6,10 @@ an independent training/distillation board and an eval board.
 
 ## Tiers
 
-- **Gold** (`pages/` + `html/`, `2,035` pages: `1,488` train / `275` val / `272` test,
+- **Gold** (`pages/` + `html/`, `2,035` pages for `0.4.0`: `1,488` train / `275` val / `272` test,
   hard `0/1` labels, neutral guideline, pinned revision
-  `230fb1caf76c9c937827425d20d14b8c87dd4cbe`).
+  `230fb1caf76c9c937827425d20d14b8c87dd4cbe`; expanded to `3,399` done pages at revision
+  `6a2ab7805e97154da83d2ca0d022fe48079a9d79` for `0.5.0`).
 - **Distill** (`distill/` on HF, `15,089` raw / `14,152` net extra pages after excluding
   `neutral` overlap, `base` teacher soft probs, train-only via `extra: neutral-distill`,
   updated in-place as `base` improves).

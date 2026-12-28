@@ -133,7 +133,7 @@ def measure_memory(name, args):
     (e.g. killed at the container's memory cap)."""
     cmd = [sys.executable, "-m", "bench.speed.memory", name, "--fold", args.fold]
     if name == "htmlsift":
-        cmd += ["--bundle", str(args.bundle)] + (["--threads", str(args.threads)] if args.threads else [])
+        cmd += ["--bundle", str(args.bundle)]
     if args.limit:
         cmd += ["--limit", str(args.limit)]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
@@ -244,7 +244,7 @@ def main():
                     help="comma list; default all registered")
     ap.add_argument("--limit", type=int, default=None, help="cap pages (smoke)")
     ap.add_argument("--threads", type=int, default=None,
-                    help="onnxruntime intra-op threads (--bundle) or torch CPU threads (keeper)")
+                    help="torch CPU threads (keeper); for --bundle, pin via OMP/OPENBLAS/MKL env vars")
     ap.add_argument("--warmup", type=int, default=5)
     ap.add_argument("--memory", action="store_true",
                     help="add each method's RAM, one process per method (Linux)")
@@ -262,10 +262,10 @@ def main():
 
     if args.bundle:
         from bench.speed.package import PackageExtractor
-        model = PackageExtractor(str(args.bundle), args.threads)
+        model = PackageExtractor(str(args.bundle))
         src = json.loads((args.bundle / "manifest.json").read_text(encoding="utf-8")).get("source", {})
         artifact = f"htmlsift package on bundle {args.bundle.name} ({src.get('keeper', 'keeper unknown')})"
-        threads_desc = f"onnxruntime intra={args.threads or 'default'}"
+        threads_desc = f"numpy (OMP={os.environ.get('OMP_NUM_THREADS', 'default')})"
     else:
         import torch
 

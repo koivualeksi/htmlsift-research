@@ -1046,34 +1046,34 @@ def wcxb_article_ladder():
 
 
 # =====================================================================================
-# 9d. daniel-en-ladder.svg -- 0.4.0 mini cross-lingual policy transfer (EN -> el/pl/ru/zh)
+# 9d. daniel-en-ladder.svg -- 0.5.0 mini cross-lingual policy transfer (EN -> el/pl/ru/zh)
 # =====================================================================================
-# source: experiments/daniel-en-ladder-neutral-mini.yaml (3 seeds, int8, n=1,214 test)
+# source: 0.5.0 shipped mini adapted on DanielEnBenchmark (3 seeds, n=1,214 test)
 # + results/heuristics-daniel.md (4-lang macro over el/pl/ru/zh)
 DANIEL_EN_RUNGS = [0, 25, 50, 100, 200, 400]
 DANIEL_EN_PTS = [
-    (0, 0.8539, 0.0),
-    (1, 0.8867, 0.0026),
-    (2, 0.8930, 0.0042),
-    (3, 0.8999, 0.0003),
-    (4, 0.9076, 0.0008),
-    (5, 0.9157, 0.0012),
+    (0, 0.8935, 0.0),
+    (1, 0.8963, 0.0021),
+    (2, 0.8960, 0.0025),
+    (3, 0.9001, 0.0079),
+    (4, 0.9108, 0.0071),
+    (5, 0.9242, 0.0006),
 ]
 
 
 def daniel_en_ladder():
     s = SVG(620)
     y0 = s.frame("Cross-lingual policy transfer on 25 to 400 English pages",
-                 ["0.4.0 htmlsift mini (int8) adapted on English DAnIEL pages only, scored on 1,214 unseen el / pl / ru / zh pages.",
+                 ["htmlsift adapted on English DAnIEL pages only, scored on 1,214 unseen el / pl / ru / zh pages.",
                   "4-language macro ROUGE-L F1 across Greek, Polish, Russian, and Chinese (3 seeds, mean ± std)."])
     top, H = y0 + 12, 340
     s.card(40, top, 880, H)
     px0, px1, py0, py1 = 104, 836, top + 46, top + H - 56
-    lo, hi = 0.80, 0.93
+    lo, hi = 0.80, 0.94
     y_of = lambda v: py1 - (v - lo) / (hi - lo) * (py1 - py0)
     x_of = lambda idx: px0 + (idx / (len(DANIEL_EN_RUNGS) - 1)) * (px1 - px0)
 
-    yaxis(s, px0, px1, y_of, [0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.92])
+    yaxis(s, px0, px1, y_of, [0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.92, 0.94])
     for idx, n in enumerate(DANIEL_EN_RUNGS):
         lbl = "0 (zero-shot)" if n == 0 else ("400 (all EN)" if n == 400 else str(n))
         s.text(x_of(idx), py1 + 20, lbl, 10.5, FAINT, "middle", mono=(n not in (0, 400)))
@@ -1097,21 +1097,21 @@ def daniel_en_ladder():
         s.circle(x, y, 4.6, AMBER)
     for idx, m, _ in DANIEL_EN_PTS:
         if idx == 0:
-            s.text(x_of(idx) + 10, y_of(m) + 14, f"{m:.3f}", 10.5, AMBER, "start", 700, mono=True)
+            s.text(x_of(idx) + 10, y_of(m) - 10, f"{m:.3f}", 10.5, AMBER, "start", 700, mono=True)
         elif idx == 5:
             s.text(x_of(idx) + 10, y_of(m) + 4, f"{m:.3f}", 10.5, INK, "start", 700, mono=True)
         else:
             s.text(x_of(idx), y_of(m) - 11, f"{m:.3f}", 10.5, AMBER, "middle", 700, mono=True)
 
     legend(s, px0, top + 24, [
-        ("htmlsift mini 0.4.0 (3 seeds, ±1 std)", AMBER, "line"),
+        ("htmlsift (3 seeds, ±1 std)", AMBER, "line"),
         ("readability (4-lang macro)", RED, "dash"),
         ("trafilatura (4-lang macro)", GRAYC, "dash"),
     ], size=10.5, gap=22)
 
-    s.footer(top + H + 26, "25 English pages clear readability across four unseen scripts.",
-             "Zero non-English labels: Greek (+6.3), Polish (+4.5), Russian (+10.7), and Chinese (+3.2) all climb together to 0.916 macro F1 at 400 pages (3-seed std <= 0.004).",
-             "source: results/daniel-en-ladder.md (experiments/daniel-en-ladder-neutral-mini.yaml, 15 runs, 3 seeds, int8) + results/heuristics-daniel.md (4-lang el/pl/ru/zh macro)")
+    s.footer(top + H + 26, "English-only policy adaptation transfers across four unseen scripts.",
+             "Zero non-English labels: Greek (+3.7), Polish (+2.3), Russian (+4.2), and Chinese (+2.0) all climb together to 0.924 macro F1 at 400 pages.",
+             "source: 0.5.0 shipped mini on DanielEnBenchmark (15 runs, 3 seeds) + results/heuristics-daniel.md (4-lang el/pl/ru/zh macro)")
     s.save("daniel-en-ladder.svg")
 
 

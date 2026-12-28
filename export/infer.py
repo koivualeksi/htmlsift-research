@@ -78,9 +78,8 @@ def _split_head(fwd, bwd, chunk):
 
 
 def load_struct(table_paths, struct_path, head_paths, threads=None, chunk=CHUNK):
-    """Load a 0.5.0+ StructNet + split BiGRU bundle (int4-asym mmap table + struct +
-    split head ONNX graphs) -> infer_fn(page). Torch-free mirror of
-    htmlsift.core.onnx_infer.load_struct."""
+    """Load a legacy 0.5.0 ONNX StructNet + split BiGRU bundle (int4-asym mmap table +
+    struct + split head ONNX graphs) -> infer_fn(page). Torch-free."""
     opts = ort.SessionOptions()
     if threads:
         opts.intra_op_num_threads, opts.inter_op_num_threads = threads, 1

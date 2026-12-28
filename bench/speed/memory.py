@@ -7,7 +7,7 @@ process holds one page and the extractor. The peak is reset before each page
 (/proc/self/clear_refs 5), so each page's peak is its own, not the run's high-water mark.
 
     python -m bench.speed.memory trafilatura --fold test
-    python -m bench.speed.memory htmlsift --bundle data/bundles/mini --threads 1
+    python -m bench.speed.memory htmlsift --bundle data/bundles/mini
 """
 import argparse
 import json
@@ -50,7 +50,7 @@ def main():
     args = ap.parse_args()
     if args.method == "htmlsift":
         from bench.speed.package import PackageExtractor
-        fn = PackageExtractor(args.bundle, args.threads).extract
+        fn = PackageExtractor(args.bundle).extract
     else:
         fn = ex.EXTRACTORS[args.method].fn
 
