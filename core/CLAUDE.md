@@ -1,7 +1,7 @@
 # core — scope
 
-Board-agnostic model — encoder, heads, pooling, quant, the keeper loader, and the
-training-only page helpers. Render, prep, features and band are imported from the
+Board-agnostic model — encoder, heads, pooling, quant, band attention, the keeper loader, and the
+training-only page helpers. Render, prep, and features are imported from the
 `htmlsift` package (htmlsift.core), never copied here. Nothing here names a benchmark; each
 board wires its data and its val metric in through `vendors/<board>/adapter`. The
 training spine (the epoch loops, the recipes) lives in `trainers/`.
@@ -56,10 +56,10 @@ CLAUDE.md §4 / §6.
 - training.py  — train_page (htmlsift's prep_page + labels + training samples), train-fold
                  z-score stats, group-subset slicing
 - quant.py     — int8 for the 97m-6 CPU arm: QAT (keeper) + PTQ foil + emb-table int8
+- band.py      — chunked band attention for sliding-window encoder layers (bit-identical, speed-only)
 
 From htmlsift.core: render (provenance renderer), prep_page (tokenize, block membership,
-windowing, cap), features (structural columns), band (chunked band attention; bit-identical,
-speed-only).
+windowing, cap), features (structural columns).
 
 The training spine is `trainers/` (`loop.py` the two epoch loops, `recipes/` what one run does),
 not here — it consumes these primitives, never inference.

@@ -57,24 +57,34 @@ def build_encoder_head(ck, dev):
 
 
 def load_bundle(bundle_ref, dev):
-    """Load a shipped `base` bundle ('base' for the pinned release, or a local directory)
+    """Load a local `base` bundle directory (built by tools/release.py base)
     -> (tok, enc, head, feats_fn, cap, label)."""
-    from transformers import AutoConfig
-    from htmlsift._artifacts import Manifest, resolve_bundle
+    import torch.nn as nn
+    from transformers import AutoConfig, AutoModel
+    from htmlsift._artifacts import Manifest
     from htmlsift.core.features import apply_zscore, collect_features
     from htmlsift.core.tokenizer import FastTokenizer
-    from htmlsift.core.torch_infer import build_encoder as pkg_build_encoder, build_head as pkg_build_head
     from htmlsift.loader import _zscore_from_manifest
 
-    local_dir = None if bundle_ref == "base" else bundle_ref
-    paths = resolve_bundle("base", local_dir=local_dir)
-    manifest = Manifest.from_file(paths["manifest"])
-    tok = FastTokenizer.from_file(paths["tokenizer"])
-    config = AutoConfig.from_pretrained(str(paths["config"].parent))
-    enc = pkg_build_encoder(config, device=dev)
-    head = pkg_build_head("bigru", d_in=enc.config.hidden_size + feature_dim(manifest.feats),
-                          hidden=manifest.hidden or 256).to(dev)
-    state = torch.load(paths["weights"], map_location=dev, weights_only=True)
+    bdir = Path(bundle_ref)
+    if not bdir.is_dir():
+        raise SystemExit(
+            f"base bundle dir not found: {bundle_ref!r} "
+            "(htmlsift 0.6.0 removed 'base' from the package; build a local base "
+            "bundle with `python tools/release.py base` or pass --model / --ckpt)"
+        )
+    manifest = Manifest.from_file(bdir / "manifest.json")
+    tok_path = bdir / "tokenizer.json.gz"
+    if not tok_path.is_file():
+        tok_path = bdir / "tokenizer.json"
+    tok = FastTokenizer.from_file(tok_path)
+    config = AutoConfig.from_pretrained(str(bdir))
+    enc = AutoModel.from_config(config, attn_implementation="sdpa")
+    enc.final_norm = nn.LayerNorm(enc.config.hidden_size, eps=1e-5)
+    enc = enc.to(dev)
+    head = build_head("bigru", d_in=enc.config.hidden_size + feature_dim(manifest.feats),
+                      hidden=manifest.hidden or 256).to(dev)
+    state = torch.load(bdir / "weights.pt", map_location=dev, weights_only=True)
     enc.load_state_dict(state["encoder"]); enc.eval()
     head.load_state_dict(state["head_state"]); head.eval()
     feats_fn = None
@@ -120,7 +130,7 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--model", help="encoder keeper arm under wmb/ckpt/, e.g. 311m-10")
     g.add_argument("--ckpt", help="explicit ckpt (local path or repo-relative)")
-    g.add_argument("--bundle", help="shipped base bundle ('base' for pinned release, or local dir)")
+    g.add_argument("--bundle", help="local base bundle dir (built by tools/release.py base)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--fold", default="test", choices=["test", "val"])
     ap.add_argument("--device", default="cuda", choices=["cpu", "cuda"])
@@ -129,7 +139,7 @@ def main():
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--warmup", type=int, default=5)
     ap.add_argument("--band", action="store_true",
-                    help="chunked band attention on the sliding layers (htmlsift.core.band; bit-identical, "
+                    help="chunked band attention on the sliding layers (core.band; bit-identical, "
                          "targets the long windowed pages that dominate sustained throughput)")
     ap.add_argument("--compile", action="store_true",
                     help="torch.compile the encoder with dynamic shapes")
@@ -149,8 +159,8 @@ def main():
         cap = ck.get("cap", 0)
         desc = f"{ref}: layers={ck['layers']} head={ck.get('head', 'bigru')} feats={ck.get('feats')} cap={cap}"
     if args.band:
-        import htmlsift.core.band
-        htmlsift.core.band.enable(enc)                                  # bit-identical (tests/gate/test_band)
+        import core.band
+        core.band.enable(enc)                                           # bit-identical (tests/gate/test_band)
         print("band: chunked band attention enabled", flush=True)
     if args.compile:
         enc = torch.compile(enc, dynamic=True)

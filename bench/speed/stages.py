@@ -41,7 +41,7 @@ def main():
     ap.add_argument("--threads", type=int, default=None, help="torch CPU threads (cpu only)")
     ap.add_argument("--warmup", type=int, default=5, help="untimed pages first (first-call overhead)")
     ap.add_argument("--band", action="store_true",
-                    help="chunked band attention (htmlsift.core.band, bit-identical, speed-only; encoder arms)")
+                    help="chunked band attention (core.band, bit-identical, speed-only; encoder arms)")
     args = ap.parse_args()
 
     dev = torch.device(args.device)

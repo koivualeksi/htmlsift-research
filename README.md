@@ -10,17 +10,19 @@ models train on a benchmark-neutral multilingual web corpus so every public benc
 evaluated zero-shot:
 
 - **`mini`** (`0.5.0`): a 64k pruned BPE + rank-64 `int4-asym` memory-mapped embedding table +
-  DOM `StructNet` + fp16 Lockstep BiGRU head in pure NumPy (**4.71 MB** download, ~80 MB RSS after
-  load, no PyTorch or `onnxruntime` dependency), built for CPU use.
+  DOM `StructNet` + fp16 Lockstep BiGRU head in pure NumPy (**4.71 MB**, bundled in the wheel from
+  `0.6.0`, ~80 MB RSS after load, no PyTorch or `onnxruntime` dependency), built for CPU use.
 - **`base`** (`0.4.0`, unchanged): a 10-layer 311M multilingual encoder + 33 structural features +
-  BiGRU head (~1.0 GB fp32 checkpoint), built for GPU use.
+  BiGRU head (~1.0 GB fp32 checkpoint), built for GPU use; removed from the `htmlsift` package in
+  `0.6.0` and kept in this repo as the distillation teacher for `mini`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tiers-dark.svg">
   <img alt="The two shipped 0.4.0 tiers: mini and base, with size, speed, and zero-shot scores" src="docs/assets/tiers.svg">
 </picture>
 
-To *use* them, `pip install htmlsift` (`pip install htmlsift[full]` for `base`); this repo is
+To *use* `mini`, `pip install htmlsift` (weights are bundled in the wheel from `0.6.0`; `base`
+remains in this repo as the GPU distillation teacher); this repo is
 where models are trained, benchmarked, exported, and checked. Jump to
 [Reproduction](#reproduction) to run the harness from a clean clone.
 
@@ -523,7 +525,7 @@ Score a saved research keeper across all three boards (needs `[repro,train]`):
 python bench/accuracy/predict.py --model wmb-311m-10
 ```
 
-Score a shipped bundle (`mini` or `base`) against heuristics on WCXB or DAnIEL (`[repro,bench]`):
+Score a shipped `mini` bundle against heuristics on WCXB or DAnIEL (`[repro,bench]`):
 
 ```bash
 python bench/accuracy/heuristics.py --board wcxb --bundle data/bundles/mini
@@ -548,7 +550,7 @@ python bench/speed/cpu_compare.py --bundle data/bundles/mini --fold test --threa
 sh deploy/docker/cpu_speed.sh      # pinned 2 vCPU / 4 GB and 1 vCPU / 2 GB runs
 ```
 
-GPU throughput runs via `bench/speed/gpu_throughput.py --bundle base --device cuda --band`.
+GPU throughput runs via `bench/speed/gpu_throughput.py --bundle data/bundles/base --device cuda --band` (or `--model 311m-10`).
 
 Nothing here requires a rented machine, though sweeps can run on RunPod via
 `deploy/pod/launch.py --spec experiments/<name>.yaml`. It uploads a code snapshot to your private
